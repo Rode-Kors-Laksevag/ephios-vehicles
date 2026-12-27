@@ -27,16 +27,15 @@ class BookingConflictTests(SharedResourceTestCase):
         self.booking(2, 4).book(self.user, vehicle=vehicle)
         self.assertEqual(Booking.objects.count(), 2)
 
-    def test_maintenance_jobs_share_a_vehicle_but_keep_bookings_off_it(self):
+    def test_overlapping_bookings_are_rejected_for_every_booking_type(self):
         vehicle = Vehicle.objects.create(name="Maintenance test vehicle")
         maintenance = BookingType.objects.get(name="Maintenance")
-        for repeats in ("", "RRULE:FREQ=MONTHLY"):
-            job = self.booking(0, 2)
-            job.type, job.repeats = maintenance, repeats
-            job.book(self.user, vehicle=vehicle)
+        job = self.booking(0, 2)
+        job.type = maintenance
+        job.book(self.user, vehicle=vehicle)
         with self.assertRaises(ValidationError):
             self.booking(1, 3).book(self.user, vehicle=vehicle)
-        self.assertEqual(Booking.objects.count(), 2)
+        self.assertEqual(Booking.objects.count(), 1)
 
     def test_an_event_books_vehicles(self):
         request = RequestFactory().get("/")

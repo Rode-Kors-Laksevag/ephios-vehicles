@@ -570,12 +570,9 @@ class BookingTypeQuerySet(models.QuerySet):
 
         return _request_cache(("hidden", user.pk), compute)
 
-    def maintenance(self):
-        return self.filter(in_maintenance=True)
-
     def unavailable(self):
-        """The types that take a vehicle out of use for their whole period."""
-        return self.filter(models.Q(makes_unavailable=True) | models.Q(in_maintenance=True))
+        """All booking types make a vehicle unavailable for driving during the booking period."""
+        return self.all()
 
     def _by_pref(self, name):
         pk = _pref_pk(name)
@@ -585,7 +582,7 @@ class BookingTypeQuerySet(models.QuerySet):
         return self._by_pref("vehicles_shift_booking_type")
 
     def inspection_booking_type(self):
-        return self._by_pref("vehicles_inspection_booking_type") or self.maintenance().first()
+        return self._by_pref("vehicles_inspection_booking_type") or self.first()
 
     def sar_drive_type(self):
         return self._by_pref("vehicles_sar_drive_type")
@@ -613,17 +610,6 @@ class BookingType(models.Model):
 
     name = models.CharField(max_length=100, verbose_name=_("Booking type"))
     driving = models.BooleanField(default=False, editable=False)
-    in_maintenance = models.BooleanField(
-        default=False,
-        verbose_name=_("Counts as maintenance"),
-    )
-    makes_unavailable = models.BooleanField(
-        default=False,
-        verbose_name=_("Makes vehicle unavailable"),
-        help_text=_(
-            "Vehicles with a booking of this type cannot be driven during the booking period."
-        ),
-    )
     default_description = models.TextField(
         blank=True,
         verbose_name=_("Default description"),
@@ -706,7 +692,7 @@ class BookingType(models.Model):
 
     @property
     def is_unavailable(self):
-        return self.makes_unavailable or self.in_maintenance
+        return True
 
     @staticmethod
     def css_class(type_id):
@@ -1168,9 +1154,7 @@ class BookingQuerySet(models.QuerySet):
         return self.filter(blocks_capacity=True)
 
     def non_maintenance(self):
-        return self.exclude(
-            models.Q(type__in_maintenance=True) | models.Q(is_vehicle_inspection=True)
-        )
+        return self.filter(is_vehicle_inspection=False)
 
     def overlapping(self, start, end):
         """The bookings that may have an occurrence between start and end."""
@@ -1198,7 +1182,6 @@ class BookingQuerySet(models.QuerySet):
         bookings = (
             self
             .filter(
-                type__in=BookingType.objects.unavailable(),
                 is_vehicle_inspection=False,
                 vehicle__isnull=False,
             )
@@ -1327,24 +1310,17 @@ class Booking(models.Model):
     def __str__(self):
         return f"{self.vehicle} {self.title}" if self.vehicle else self.title
 
-    def clean(self):
-        super().clean()
-        if self.is_vehicle_inspection and self.type_id and not self.type.in_maintenance:
-            raise ValidationError({
-                "type": _("Inspection deadlines must use a maintenance booking type.")
-            })
-
     def get_type_display(self):
         return str(self.type) if self.type_id else ""
 
     @property
     def is_maintenance(self):
-        return self.is_vehicle_inspection or bool(self.type_id and self.type.in_maintenance)
+        return self.is_vehicle_inspection
 
     @property
     def makes_unavailable(self):
-        """Whether the vehicle may not be driven while this runs; an inspection deadline is only a date."""
-        return not self.is_vehicle_inspection and bool(self.type_id and self.type.is_unavailable)
+        """Vehicles with a booking cannot be driven during the booking period; an inspection deadline is only a date."""
+        return not self.is_vehicle_inspection
 
     @property
     def color_class(self):
@@ -1368,8 +1344,6 @@ class Booking(models.Model):
         """
         if self.shift_id:
             return False
-        if self.makes_unavailable:
-            return user.has_perm("vehicles.return_vehicle_to_service")
         is_booker = bool(
             self.booked_by_id
             and user is not None
@@ -1379,7 +1353,12 @@ class Booking(models.Model):
         is_responsible = bool(
             self.type_id and self.type_id in BookingType.objects.responsible_ids(user)
         )
-        return is_booker or is_responsible or user.has_perm(permission)
+        return (
+            is_booker
+            or is_responsible
+            or user.has_perm(permission)
+            or user.has_perm("vehicles.return_vehicle_to_service")
+        )
 
     def may_delete(self, user):
         return self.may_change(user, "vehicles.delete_booking")

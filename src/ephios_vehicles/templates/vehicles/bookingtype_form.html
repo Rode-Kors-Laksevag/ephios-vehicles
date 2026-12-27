@@ -17,6 +17,9 @@
     <form method="post">
         {% csrf_token %}
         {{ form|crispy }}
+        <p class="text-body-secondary small mb-3">
+            {% translate "Vehicles with a booking cannot be driven during the booking period." %}
+        </p>
         <button class="btn btn-primary float-end" type="submit">{% translate "Save" %}</button>
         <a role="button" class="btn btn-secondary mt-1" href="{% url 'vehicles:bookingtype_list' %}">{% translate "Cancel" %}</a>
     </form>

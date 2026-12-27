@@ -121,18 +121,10 @@ class BookingForm(forms.ModelForm):
             user, "vehicles.view_vehicle" if self.asks else "vehicles.add_booking"
         )
         types = BookingType.objects.all()
-        if self.instance.is_vehicle_inspection:
-            types = BookingType.objects.maintenance()
         self.fields["type"].queryset = types
         if self.instance.pk and not self.instance.type_id:
             self.fields["type"].empty_label = "---------"
-        # Picking a type that takes the vehicle out of use says what that means, at once.
-        rows = list(
-            types.values_list("pk", "default_description", "makes_unavailable", "in_maintenance")
-        )
-        self.unavailable_types = [str(pk) for pk, __, unavail, maint in rows if unavail or maint]
-        self.fields["type"].widget.attrs["data-unavailable"] = json.dumps(self.unavailable_types)
-        descriptions = {str(pk): desc for pk, desc, __, __ in rows}
+        descriptions = {str(pk): desc for pk, desc in types.values_list("pk", "default_description")}
         self.fields["type"].widget.attrs["data-descriptions"] = json.dumps(descriptions)
         if not self.instance.pk and "description" not in self.initial:
             self.initial["description"] = descriptions.get(str(self.initial.get("type") or ""), "")
@@ -258,7 +250,7 @@ class BookingTypeForm(forms.ModelForm):
 
     class Meta:
         model = BookingType
-        fields = ["name", "color", "in_maintenance", "makes_unavailable", "default_description"]
+        fields = ["name", "color", "default_description"]
         labels = {"name": _("Title")}
         widgets = {
             "color": forms.ColorInput,

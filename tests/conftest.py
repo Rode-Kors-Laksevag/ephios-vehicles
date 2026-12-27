@@ -84,12 +84,12 @@ def seed_default_types():
     BookingType.objects.get_or_create(
         name="Unavailable",
         driving=False,
-        defaults={"color": "#990226", "makes_unavailable": True},
+        defaults={"color": "#990226"},
     )
     maintenance_type, _ = BookingType.objects.get_or_create(
         name="Maintenance",
         driving=False,
-        defaults={"color": "#dbb006", "in_maintenance": True, "makes_unavailable": True},
+        defaults={"color": "#dbb006"},
     )
     DriveType.objects.get_or_create(
         name="Course",

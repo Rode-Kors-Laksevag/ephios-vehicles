@@ -51,7 +51,7 @@
                                         {% if occurrence.event.type_id == default_booking_type_id or not occurrence.event.type_id %}
                                             <span class="fas fa-user-clock me-1"></span> {% translate "In use now" %}
                                         {% else %}
-                                            <span class="fas fa-{% if occurrence.event.makes_unavailable and not occurrence.event.is_maintenance %}ban{% elif occurrence.event.is_maintenance %}wrench{% else %}calendar-alt{% endif %} me-1"></span>
+                                            <span class="fas fa-{% if occurrence.event.is_maintenance %}wrench{% else %}calendar-alt{% endif %} me-1"></span>
                                             {{ occurrence.event.get_type_display }}
                                         {% endif %}
                                     </div>

@@ -58,10 +58,10 @@ class BookingTypeSettingsTests(TestCase):
         }
         self.assertFalse({name for name in offered if name.endswith("_bookingtype")})
 
-    def test_crud_requires_an_administrator_and_preserves_maintenance(self):
+    def test_crud_requires_an_administrator_and_hides_removed_toggles(self):
         user = UserProfile.objects.create(email="types@example.test")
         self.client.force_login(user)
-        kind = BookingType.objects.create(name="Training", in_maintenance=True)
+        kind = BookingType.objects.create(name="Training")
         urls = [
             reverse("vehicles:bookingtype_list"),
             reverse("vehicles:bookingtype_create"),
@@ -78,6 +78,13 @@ class BookingTypeSettingsTests(TestCase):
         self.assertNotContains(page, "<form")
         self.assertNotContains(page, "vehicles_shift_booking_type")
         self.assertNotContains(page, "vehicles_inspection_booking_type")
+        create_page = self.client.get(urls[1])
+        self.assertNotContains(create_page, 'name="in_maintenance"')
+        self.assertNotContains(create_page, 'name="makes_unavailable"')
+        self.assertContains(
+            create_page,
+            "Vehicles with a booking cannot be driven during the booking period.",
+        )
         self.assertRedirects(
             self.client.post(urls[1], {"name": "Exercise", "color": BookingType.DEFAULT_COLOR}),
             urls[0],
@@ -88,8 +95,6 @@ class BookingTypeSettingsTests(TestCase):
                 urls[2],
                 {
                     "name": "Workshop",
-                    "in_maintenance": "on",
-                    "makes_unavailable": "on",
                     "color": BookingType.DEFAULT_COLOR,
                 },
             ),
@@ -97,8 +102,7 @@ class BookingTypeSettingsTests(TestCase):
         )
         kind.refresh_from_db()
         self.assertEqual(kind.name, "Workshop")
-        self.assertTrue(kind.in_maintenance)
-        self.assertTrue(kind.makes_unavailable)
+        self.assertTrue(kind.is_unavailable)
         self.assertEqual(self.client.get(urls[3]).status_code, 200)
         self.assertTrue(BookingType.objects.filter(pk=kind.pk).exists())
         self.assertRedirects(self.client.post(urls[3]), urls[0])
@@ -136,11 +140,11 @@ class BookingTypeRowTests(DrivingTestCase):
             "ephios.plugins.qualification_management",
             "ephios.plugins.pages",
         ):
-            custom = BookingType.objects.create(name="Duty standby", in_maintenance=True)
+            custom = BookingType.objects.create(name="Duty standby")
             offered = set(BookingType.objects.values_list("name", flat=True))
             self.assertIn("Duty standby", offered)
             self.assertEqual({"Booking", "Unavailable", "Maintenance"} - offered, set())
-            self.assertIn(custom, BookingType.objects.maintenance())
+            self.assertIn(custom, BookingType.objects.unavailable())
 
             booking = self.booking_for(self.vehicle, self.user)
             Booking.objects.filter(pk=booking.pk).update(

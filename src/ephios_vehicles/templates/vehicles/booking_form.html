@@ -32,9 +32,9 @@
             {% crispy_field form.vehicle wrapper_class="col-12 col-lg-6" %}
             {% crispy_field form.type wrapper_class="col-12 col-lg-6" %}
         </div>
-        <div class="alert alert-warning" id="unavailable-warning"{% if form.type.value|stringformat:"s" not in form.unavailable_types %} hidden{% endif %}>
-            {% translate "This will make the vehicle unavailable for the entire booking period. Only an administrator can change or remove this restriction." %}
-        </div>
+        <p class="text-body-secondary small mb-3">
+            {% translate "Vehicles with a booking cannot be driven during the booking period." %}
+        </p>
         {% crispy_field form.title %}
         <div class="row">
             {% crispy_field form.start_date wrapper_class="col-6 col-lg-3" %}

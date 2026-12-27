@@ -153,9 +153,9 @@ class DrivingFlowTests(DrivingTestCase):
         return Booking.objects.create(
             type=BookingType.objects.get(name=type_name),
             title="Workshop",
-            booked_by=self.user,
             vehicle=self.vehicle,
             **{
+                "booked_by": self.user,
                 "starts_at": self.now - timedelta(hours=1),
                 "ends_at": self.now + timedelta(days=2),
                 **fields,
@@ -177,28 +177,19 @@ class DrivingFlowTests(DrivingTestCase):
         self.start(vehicle=self.vehicle.pk)
         self.assertIsNotNone(VehicleBooking.objects.drive_of(self.user))
 
-    def test_only_whoever_returns_vehicles_to_service_changes_an_unavailable_booking(self):
-        booking = self.unavailable()
+    def test_booking_change_permission_or_return_to_service_manages_bookings(self):
+        other = self.driver("other-booker@example.test")
+        booking = self.unavailable(booked_by=other)
         self.assertFalse(booking.may_change(self.user) or booking.may_delete(self.user))
         assign_perm("vehicles.return_vehicle_to_service", self.user)
         user = UserProfile.objects.get(pk=self.user.pk)
         self.assertTrue(booking.may_change(user) and booking.may_delete(user))
 
-    def test_picking_an_unavailable_type_says_what_it_means(self):
-        warning = "This will make the vehicle unavailable for the entire booking period."
-        unavailable = BookingType.objects.get(name="Unavailable")
-        maintenance = BookingType.objects.get(name="Maintenance")
+    def test_booking_form_explains_vehicle_cannot_be_driven_during_booking(self):
+        note = "Vehicles with a booking cannot be driven during the booking period."
         page = self.client.get(reverse("vehicles:booking_create"))
-        self.assertContains(page, warning)
-        self.assertContains(page, 'id="unavailable-warning" hidden')
-        self.assertContains(
-            page,
-            f'data-unavailable="[&quot;{maintenance.pk}&quot;, &quot;{unavailable.pk}&quot;]"',
-        )
-        self.assertNotContains(
-            self.client.get(reverse("vehicles:booking_create"), {"type": unavailable.pk}),
-            'id="unavailable-warning" hidden',
-        )
+        self.assertContains(page, note)
+        self.assertNotContains(page, "data-unavailable")
 
     def test_invalid_purpose_does_not_open_a_drive_or_booking(self):
         for payload in (

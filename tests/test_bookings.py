@@ -145,15 +145,19 @@ class BookingFormTests(VehicleTestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("repeats", form.errors)
 
-    def test_maintenance_history_shows_past_maintenance_entries(self):
+    def test_maintenance_history_shows_past_inspection_entries(self):
         past = timezone.localtime().replace(second=0, microsecond=0) - timedelta(days=3)
         maintenance = BookingType.objects.get(name="Maintenance")
-        form = BookingForm(
-            self.data(past, hours=1, type=maintenance.pk, title="Replaced brake pads"),
-            user=self.booker,
+        Booking.objects.create(
+            vehicle=self.car,
+            type=maintenance,
+            title="Replaced brake pads",
+            starts_at=past,
+            ends_at=past + timedelta(hours=1),
+            booked_by=self.booker,
+            is_vehicle_inspection=True,
+            blocks_capacity=False,
         )
-        self.assertTrue(form.is_valid(), form.errors)
-        form.save(commit=False).book(self.booker, vehicle=form.cleaned_data["vehicle"])
         self.client.force_login(self.booker)
         response = self.client.get(reverse("vehicles:vehicle_edit", args=[self.car.pk]))
         self.assertContains(response, "Maintenance history")

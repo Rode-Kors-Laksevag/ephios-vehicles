@@ -82,7 +82,7 @@ class InspectionIdentityTests(TestCase):
         self.assertEqual(manual.starts_at, start)
         self.assertFalse(manual.is_vehicle_inspection)
 
-    def test_the_deadline_stays_one_row_and_rejects_a_non_maintenance_type(self):
+    def test_the_deadline_stays_one_row(self):
         start = timezone.now()
         maintenance = BookingType.objects.get(name="Maintenance")
         normal = BookingType.objects.get(name="Booking")
@@ -101,8 +101,7 @@ class InspectionIdentityTests(TestCase):
             self.vehicle.update_inspection()
         self.assertEqual(Booking.objects.filter(is_vehicle_inspection=True).count(), 1)
         booking.type = normal
-        with self.assertRaises(ValidationError):
-            booking.full_clean()
+        booking.full_clean()
 
 
 @override_settings(SECURE_SSL_REDIRECT=False, ALLOWED_HOSTS=["testserver"])

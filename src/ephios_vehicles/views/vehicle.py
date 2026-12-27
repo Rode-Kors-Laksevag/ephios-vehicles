@@ -122,20 +122,14 @@ class VehicleListView(CustomPermissionRequiredMixin, TemplateView):
             vehicle.current = min(
                 current,
                 key=lambda o: (
-                    not (o.event.makes_unavailable or o.event.is_maintenance),
-                    o.event.is_maintenance,
+                    o.event.is_vehicle_inspection,
                     o.event.type_id != default_booking_type_id,
                 ),
                 default=None,
             )
             upcoming = [occurrence for occurrence in own if occurrence.start > now]
-            # A booking of a maintenance type is a booking; one that only blocks the vehicle is not.
             vehicle.next_booking = next(
-                (
-                    occurrence
-                    for occurrence in upcoming
-                    if occurrence.event.is_maintenance or not occurrence.event.makes_unavailable
-                ),
+                (occurrence for occurrence in upcoming if not occurrence.event.is_vehicle_inspection),
                 None,
             )
             # The maintenance a plugin keeps.

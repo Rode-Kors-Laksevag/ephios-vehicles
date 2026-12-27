@@ -204,7 +204,6 @@ class ScopedAccessTests(TestCase):
             timezone.localtime(inspection.ends_at),
         )
         maintenance = BookingType.objects.get(name="Maintenance")
-        normal = BookingType.objects.get(name="Booking")
         data = {
             "vehicle": self.car.pk,
             "type": maintenance.pk,
@@ -214,9 +213,6 @@ class ScopedAccessTests(TestCase):
             "end_date": end.date().isoformat(),
             "end_time": end.time().isoformat(),
         }
-        response = self.client.post(url, {**data, "type": normal.pk})
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.context["form"].errors)
         response = self.client.post(url, data)
         self.assertEqual(response.status_code, 302)
         inspection.refresh_from_db()

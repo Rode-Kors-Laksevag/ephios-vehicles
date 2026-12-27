@@ -15,9 +15,7 @@ class BookingConcurrencyTests(ConcurrencyTestCase):
     def setUp(self):
         super().setUp()
         self.vehicle = Vehicle.objects.create(name="Concurrency test vehicle")
-        self.maintenance_type = BookingType.objects.create(
-            name="Concurrent maintenance", in_maintenance=True, makes_unavailable=True
-        )
+        self.maintenance_type = BookingType.objects.create(name="Concurrent maintenance")
 
     def book(self):
         Booking(starts_at=self.start, ends_at=self.start + timedelta(hours=1)).book(
