@@ -173,9 +173,10 @@ class BookingTypeRowTests(DrivingTestCase):
             )
             labels = [str(item["label"]) for item in management]
             self.assertLessEqual(
-                {"Booking types", "Driving types", "Event types"},
+                {"Vehicles", "Booking types", "Event types"},
                 set(labels),
             )
+            self.assertNotIn("Driving types", labels)
 
 
 @override_settings(SECURE_SSL_REDIRECT=False, ALLOWED_HOSTS=["testserver"])

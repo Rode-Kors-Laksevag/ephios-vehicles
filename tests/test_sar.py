@@ -111,7 +111,7 @@ class SarCapabilityTests(CapabilityTestCase):
             self.client.post(
                 reverse("vehicles:drivetype_edit", args=[sar.pk]), {"name": "Callout"}
             ),
-            reverse("vehicles:drivetype_list"),
+            reverse("vehicles:settings"),
         )
         sar.refresh_from_db()
         self.assertContains(self.client.get(reverse("core:home")), "Callout")

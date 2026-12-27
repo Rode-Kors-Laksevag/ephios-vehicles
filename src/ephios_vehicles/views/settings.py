@@ -5,6 +5,7 @@ from django.views.generic import FormView
 from dynamic_preferences.forms import global_preference_form_builder
 
 from ephios.extra.mixins import StaffRequiredMixin
+from ephios_vehicles.models import DriveType
 
 
 class VehicleSettingsView(StaffRequiredMixin, SuccessMessageMixin, FormView):
@@ -22,6 +23,10 @@ class VehicleSettingsView(StaffRequiredMixin, SuccessMessageMixin, FormView):
                 ("barentswatch_client_secret", "custom_services"),
             ]
         )
+
+    def get_context_data(self, **kwargs):
+        kwargs.setdefault("drivetype_list", DriveType.objects.all())
+        return super().get_context_data(**kwargs)
 
     def form_valid(self, form):
         form.update_preferences()

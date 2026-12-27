@@ -47,7 +47,8 @@ Staff users configure everything in the stock ephios Settings UI under **Managem
   - `vehicles__map_tiles_url`: Slippy map tile template URL for nautical charts (default: Kartverket sea chart WMTS).
   - `custom_services__inspection_api_key`: Statens vegvesen EU-kontroll API key.
   - `custom_services__barentswatch_client_id` / `custom_services__barentswatch_client_secret`: BarentsWatch AIS API credentials.
-- **Settings -> Booking types** and **Settings -> Driving types**
+  - Driving types management (create, edit, delete driving types).
+- **Settings -> Booking types** (`/vehicles/booking-types/`)
 
 ### Internal dynamic preferences
 

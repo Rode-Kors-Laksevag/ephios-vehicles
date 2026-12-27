@@ -55,16 +55,11 @@ class BookingTypeDeleteView(StaffRequiredMixin, DeleteView):
         return reverse("vehicles:bookingtype_list")
 
 
-class DriveTypeListView(StaffRequiredMixin, ListView):
-    model = DriveType
-    template_name = "vehicles/drivetype_list.html"
-
-
 class DriveTypeCreateView(StaffRequiredMixin, SuccessMessageMixin, CreateView):
     model = DriveType
     form_class = DriveTypeForm
     template_name = "vehicles/drivetype_form.html"
-    success_url = reverse_lazy("vehicles:drivetype_list")
+    success_url = reverse_lazy("vehicles:settings")
     success_message = _("Driving type saved successfully.")
 
 
@@ -72,7 +67,7 @@ class DriveTypeUpdateView(StaffRequiredMixin, SuccessMessageMixin, UpdateView):
     model = DriveType
     form_class = DriveTypeForm
     template_name = "vehicles/drivetype_form.html"
-    success_url = reverse_lazy("vehicles:drivetype_list")
+    success_url = reverse_lazy("vehicles:settings")
     success_message = _("Driving type saved successfully.")
 
     def get_context_data(self, **kwargs):
@@ -92,4 +87,4 @@ class DriveTypeDeleteView(StaffRequiredMixin, DeleteView):
             self.request,
             _("Driving type {type} successfully deleted.").format(type=self.object),
         )
-        return reverse("vehicles:drivetype_list")
+        return reverse("vehicles:settings")

@@ -92,10 +92,9 @@ class ScopedAccessTests(TestCase):
         self.user.is_staff = True
         self.user.save()
         self.client.force_login(self.user)
-        list_page = self.client.get(reverse("vehicles:drivetype_list"))
-        listed = [drive_type.name for drive_type in list_page.context["object_list"]]
+        list_page = self.client.get(reverse("vehicles:settings"))
+        listed = [drive_type.name for drive_type in list_page.context["drivetype_list"]]
         self.assertIn("SAR MISSION", listed)
-        self.assertNotContains(list_page, "<form")
         sar = DriveType.objects.sar_drive_type()
         for name in ("drivetype_edit", "drivetype_delete"):
             self.assertContains(

@@ -18,6 +18,6 @@
         {% csrf_token %}
         {{ form|crispy }}
         <button class="btn btn-primary float-end" type="submit">{% translate "Save" %}</button>
-        <a role="button" class="btn btn-secondary mt-1" href="{% url 'vehicles:drivetype_list' %}">{% translate "Cancel" %}</a>
+        <a role="button" class="btn btn-secondary mt-1" href="{% url 'vehicles:settings' %}">{% translate "Cancel" %}</a>
     </form>
 {% endblock %}

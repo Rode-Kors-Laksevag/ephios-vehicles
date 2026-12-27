@@ -32,7 +32,6 @@ from ephios_vehicles.views.types import (
     BookingTypeUpdateView,
     DriveTypeCreateView,
     DriveTypeDeleteView,
-    DriveTypeListView,
     DriveTypeUpdateView,
 )
 from ephios_vehicles.views.vehicle import (
@@ -72,7 +71,6 @@ urlpatterns = [
         BookingTypeDeleteView.as_view(),
         name="bookingtype_delete",
     ),
-    path("vehicles/driving-types/", DriveTypeListView.as_view(), name="drivetype_list"),
     path(
         "vehicles/driving-types/create/",
         DriveTypeCreateView.as_view(),
