@@ -21,7 +21,6 @@ from django.utils.translation import gettext_lazy as _
 from recurrence.exceptions import DeserializationError
 from recurrence.forms import RecurrenceField
 
-from ephios.extra.widgets import RecurrenceWidget
 from ephios.modellogging.recorders import ModelFieldLogRecorder
 
 # Days in 400 Gregorian years.
@@ -102,7 +101,11 @@ def settles(repeats, first):
         elif rule.count:
             if rule.count > MAX_OCCURRENCES:
                 raise ValidationError(TOO_LONG)
-            moments.extend(rule.to_dateutil_rrule(dtstart=first.replace(microsecond=0))[-1:])
+            last = None
+            for moment in rule.to_dateutil_rrule(dtstart=first.replace(microsecond=0)):
+                last = moment
+            if last is not None:
+                moments.append(last)
     return max(moments)
 
 
@@ -158,21 +161,8 @@ def fit(repeats, first):
     return repeats
 
 
-class RepeatsWidget(RecurrenceWidget):
-    """Self-contained repeat picker starting on the form's start date."""
-
-    template_name = "vehicles/widgets/recurrence_picker.html"
-
-    def get_context(self, name, value, attrs):
-        context = super().get_context(name, value, attrs)
-        context["widget"]["start_input"] = "id_start_date"
-        return context
-
-
 class RepeatsField(RecurrenceField):
-    """A repeat schedule picked with stock ephios's picker; empty when nothing repeats."""
-
-    widget = RepeatsWidget
+    """A repeat schedule picked with django-recurrence's RecurrenceWidget; empty when nothing repeats."""
 
     def __init__(self, **kwargs):
         kwargs.setdefault("label", _("Repeats"))

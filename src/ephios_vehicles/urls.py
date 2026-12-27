@@ -1,6 +1,5 @@
-from django.urls import include, path
+from django.urls import path
 
-from ephios_vehicles._compat import type_urls
 from ephios_vehicles.views.boat import (
     BoatView,
     CrewView,
@@ -25,10 +24,13 @@ from ephios_vehicles.views.drive import (
 from ephios_vehicles.views.opendrift import OpenDriftResultView, OpenDriftView
 from ephios_vehicles.views.planner import PlannerView, ShipsView
 from ephios_vehicles.views.radio import RadioLogView
+from ephios_vehicles.views.settings import VehicleSettingsView
 from ephios_vehicles.views.types import (
+    BookingTypeCreateView,
     BookingTypeDeleteView,
     BookingTypeListView,
     BookingTypeUpdateView,
+    DriveTypeCreateView,
     DriveTypeDeleteView,
     DriveTypeListView,
     DriveTypeUpdateView,
@@ -53,13 +55,38 @@ urlpatterns = [
     path("vehicles/<int:pk>/photo/", VehiclePhotoView.as_view(), name="vehicle_photo"),
     path("vehicles/<int:pk>/log/", VehicleLogListView.as_view(), name="vehiclelog_list"),
     path("vehicles/trip/<str:token>/", TripView.as_view(), name="trip"),
+    path("vehicles/settings/", VehicleSettingsView.as_view(), name="settings"),
+    path("vehicles/booking-types/", BookingTypeListView.as_view(), name="bookingtype_list"),
     path(
-        "vehicles/booking-types/",
-        include(type_urls(BookingTypeListView, BookingTypeUpdateView, BookingTypeDeleteView)),
+        "vehicles/booking-types/create/",
+        BookingTypeCreateView.as_view(),
+        name="bookingtype_create",
     ),
     path(
-        "vehicles/driving-types/",
-        include(type_urls(DriveTypeListView, DriveTypeUpdateView, DriveTypeDeleteView)),
+        "vehicles/booking-types/<int:pk>/",
+        BookingTypeUpdateView.as_view(),
+        name="bookingtype_edit",
+    ),
+    path(
+        "vehicles/booking-types/<int:pk>/delete/",
+        BookingTypeDeleteView.as_view(),
+        name="bookingtype_delete",
+    ),
+    path("vehicles/driving-types/", DriveTypeListView.as_view(), name="drivetype_list"),
+    path(
+        "vehicles/driving-types/create/",
+        DriveTypeCreateView.as_view(),
+        name="drivetype_create",
+    ),
+    path(
+        "vehicles/driving-types/<int:pk>/",
+        DriveTypeUpdateView.as_view(),
+        name="drivetype_edit",
+    ),
+    path(
+        "vehicles/driving-types/<int:pk>/delete/",
+        DriveTypeDeleteView.as_view(),
+        name="drivetype_delete",
     ),
     path("vehicles/driving/start/", DriveStartView.as_view(), name="drive_start"),
     path("vehicles/driving/end/", DriveEndView.as_view(), name="drive_end"),

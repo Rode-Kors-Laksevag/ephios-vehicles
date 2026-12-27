@@ -1,7 +1,20 @@
-{% extends "vehicles/confirm_delete.html" %}
+{% extends "base.html" %}
+{% load crispy_forms_filters %}
 {% load i18n %}
 
-{% block title %}{% translate "Delete vehicle" %}{% endblock %}
-{% block heading %}{% translate "Delete vehicle" %}{% endblock %}
-{% block question %}{% blocktranslate trimmed with name=vehicle.name %}Are you sure you want to delete the vehicle {{ name }}? Vehicles with bookings or recorded history cannot be deleted.{% endblocktranslate %}{% endblock %}
-{% block back %}{{ vehicle.get_absolute_url }}{% endblock %}
+{% block title %}
+    {% translate "Delete vehicle" %}
+{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>{% translate "Delete vehicle" %}</h1>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        {% if form %}{{ form|as_crispy_errors }}{% endif %}
+        <p>{% blocktranslate trimmed with name=vehicle.name %}Are you sure you want to delete the vehicle {{ name }}? Vehicles with bookings or recorded history cannot be deleted.{% endblocktranslate %}</p>
+        <a role="button" class="btn btn-secondary" href="{{ vehicle.get_absolute_url }}">{% translate "Back" %}</a>
+        <button type="submit" class="btn btn-danger">{% translate "Delete" %}</button>
+    </form>
+{% endblock %}

@@ -5,6 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
@@ -13,8 +14,10 @@ from django.core.validators import RegexValidator
 from django.db import transaction
 from django.db.models import Q
 from django.forms.utils import from_current_timezone
+from django.template.defaultfilters import filesizeformat
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from django_select2.forms import Select2MultipleWidget
 from guardian.shortcuts import assign_perm, remove_perm
 from PIL import Image, ImageOps
 
@@ -23,7 +26,6 @@ from ephios.core.widgets import MultiUserProfileWidget, UserProfileWidget
 from ephios.extra.widgets import CustomDateInput, CustomTimeInput
 from ephios.modellogging.log import add_log_recorder, update_log
 from ephios.modellogging.recorders import InstanceActionType, PermissionLogRecorder
-from ephios_vehicles._compat import choose_many, validate_uploads
 from ephios_vehicles.approvals import VehicleBookingHandler
 from ephios_vehicles.models import (
     BoatLogEntry,
@@ -37,6 +39,25 @@ from ephios_vehicles.models import (
     qualified_for,
 )
 from ephios_vehicles.repeats import RepeatsField, fit
+
+MAX_FILE_SIZE = 30 * 1024 * 1024
+
+
+def validate_uploads(uploads):
+    uploads = [upload for upload in uploads if upload]
+    if not uploads:
+        return
+    if any(upload.size > MAX_FILE_SIZE for upload in uploads):
+        raise ValidationError(
+            _("Files can be up to %(limit)s."),
+            params={"limit": filesizeformat(MAX_FILE_SIZE)},
+        )
+    _used, free = settings.GET_USERCONTENT_QUOTA()
+    if sum(upload.size for upload in uploads) > free:
+        raise ValidationError(
+            _("The file is too large. There are only %(quota)s available."),
+            params={"quota": filesizeformat(free)},
+        )
 
 
 def booking_times(booking):
@@ -216,15 +237,23 @@ class VehicleForm(forms.ModelForm):
 
 
 class BookingTypeForm(forms.ModelForm):
-    visible_for = choose_many(Group.objects.all(), _("Bookings of this type should be visible for"))
+    visible_for = forms.ModelMultipleChoiceField(
+        queryset=Group.objects.all(),
+        required=False,
+        label=_("Bookings of this type should be visible for"),
+        widget=Select2MultipleWidget,
+    )
     responsible_users = forms.ModelMultipleChoiceField(
         queryset=get_user_model().objects.all(),
         required=False,
         label=_("Users that are responsible for this booking type"),
         widget=MultiUserProfileWidget,
     )
-    responsible_groups = choose_many(
-        Group.objects.all(), _("Groups that are responsible for this booking type")
+    responsible_groups = forms.ModelMultipleChoiceField(
+        queryset=Group.objects.all(),
+        required=False,
+        label=_("Groups that are responsible for this booking type"),
+        widget=Select2MultipleWidget,
     )
 
     class Meta:
@@ -380,7 +409,12 @@ class VehicleLogForm(forms.ModelForm):
 
 
 class ShiftVehicleForm(BasePluginFormMixin, forms.Form):
-    vehicles = choose_many(Vehicle.objects.none(), _("Vehicles"))
+    vehicles = forms.ModelMultipleChoiceField(
+        queryset=Vehicle.objects.none(),
+        required=False,
+        label=_("Vehicles"),
+        widget=Select2MultipleWidget,
+    )
     heading = _("Vehicles")
 
     def __init__(self, *args, shift, request, **kwargs):

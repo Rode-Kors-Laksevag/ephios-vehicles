@@ -5,12 +5,10 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 
 from ephios.extra.mixins import CustomPermissionRequiredMixin
-from ephios_vehicles._compat import next_page_url
 from ephios_vehicles.forms import VehicleLogForm
 from ephios_vehicles.models import (
     SESSION_KEY,
@@ -89,10 +87,6 @@ class DriveStartView(LoginRequiredMixin, View):
         except ValidationError as error:
             messages.error(request, error.messages[0])
             return redirect("vehicles:vehicle_list")
-        if (vehicle is not None or request.session.get(SESSION_KEY)) and (
-            url := next_page_url(request, "sar_drive_started")
-        ):
-            return redirect(url)
         if vehicle and vehicle.type == Vehicle.BOAT:
             return redirect("vehicles:boat", vehicle.pk)
         return redirect("vehicles:vehicle_list")
@@ -115,7 +109,7 @@ class DriveEndView(LoginRequiredMixin, View):
             messages.error(request, error.messages[0])
             return redirect("vehicles:vehicle_list")
         request.session.pop(SESSION_KEY, None)
-        return redirect(next_page_url(request, "drive_ended", reverse("vehicles:vehicle_list")))
+        return redirect("vehicles:vehicle_list")
 
     def record_readings(self, drive):
         """A driver without log permission may end the drive without recording a reading."""

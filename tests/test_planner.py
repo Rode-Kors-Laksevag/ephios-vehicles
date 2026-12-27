@@ -79,3 +79,30 @@ class PlannerTests(BoatModeTestCase):
         with mock.patch("ephios_vehicles.models.requests.post") as post:
             self.assertEqual(self.client.get(reverse("vehicles:boat_ships"), box).status_code, 204)
         post.assert_not_called()
+
+    def test_map_settings_are_configurable_in_stock_settings_ui(self):
+        url = reverse("vehicles:settings")
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.user.is_staff = True
+        self.user.save()
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "vehicles__map_tiles_url")
+        custom_tiles = "https://tiles.example.test/{z}/{x}/{y}.png"
+        response = self.client.post(
+            url,
+            {
+                "vehicles__map_default_latitude": "60.39",
+                "vehicles__map_default_longitude": "5.32",
+                "vehicles__map_tiles_url": custom_tiles,
+                "custom_services__inspection_api_key": "",
+                "custom_services__barentswatch_client_id": "",
+                "custom_services__barentswatch_client_secret": "",
+            },
+        )
+        self.assertRedirects(response, url)
+        planner = self.client.get(self.url("boat_planner"))
+        self.assertEqual(planner.context["default_lat"], 60.39)
+        self.assertEqual(planner.context["default_lon"], 5.32)
+        self.assertEqual(planner.context["tiles_url"], custom_tiles)
+        self.assertIn("https://tiles.example.test", planner["Content-Security-Policy"])

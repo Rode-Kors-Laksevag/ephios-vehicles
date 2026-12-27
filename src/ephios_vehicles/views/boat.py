@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from functools import cached_property
+from urllib.parse import urlsplit
 
 from csp.decorators import csp_update
 from django.contrib import messages
@@ -12,13 +13,13 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import TemplateView, View
+from dynamic_preferences.registries import global_preferences_registry
 
 from ephios.extra.mixins import CustomPermissionRequiredMixin
-from ephios_vehicles._compat import (
-    default_map_center,
-    map_tiles_origin,
-    map_tiles_url,
-    next_page_url,
+from ephios_vehicles.dynamic_preferences_registry import (
+    DEFAULT_MAP_LATITUDE,
+    DEFAULT_MAP_LONGITUDE,
+    DEFAULT_MAP_TILES_URL,
 )
 from ephios_vehicles.forms import CrewSlotForm, VehicleLogForm
 from ephios_vehicles.models import (
@@ -66,19 +67,26 @@ class BoatActionView(BoatPermissionMixin, View):
 
 
 class BoatMapMixin(BoatPermissionMixin):
+    def _map_tiles_url(self):
+        preferences = global_preferences_registry.manager()
+        return preferences.get("vehicles__map_tiles_url", no_cache=True) or DEFAULT_MAP_TILES_URL
+
     def dispatch(self, request, *args, **kwargs):
-        origin = map_tiles_origin()
+        parsed = urlsplit(self._map_tiles_url())
+        origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""
         handler = super().dispatch
         if origin:
             handler = csp_update({"img-src": [origin]})(handler)
         return handler(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        default_lat, default_lon = default_map_center()
+        preferences = global_preferences_registry.manager()
+        default_lat = preferences.get("vehicles__map_default_latitude", no_cache=True)
+        default_lon = preferences.get("vehicles__map_default_longitude", no_cache=True)
         return super().get_context_data(
-            default_lat=default_lat,
-            default_lon=default_lon,
-            tiles_url=map_tiles_url(),
+            default_lat=DEFAULT_MAP_LATITUDE if default_lat is None else float(default_lat),
+            default_lon=DEFAULT_MAP_LONGITUDE if default_lon is None else float(default_lon),
+            tiles_url=self._map_tiles_url(),
             **kwargs,
         )
 
@@ -330,9 +338,7 @@ class StartView(BoatActionView):
             for entry in draft.get("crew", [])
         )
         save_draft(request, boat, {})
-        return redirect(
-            next_page_url(request, "sar_drive_started", reverse("vehicles:boat", args=[boat.pk]))
-        )
+        return redirect("vehicles:boat", boat.pk)
 
 
 class EndView(BoatPermissionMixin, TemplateView):
@@ -385,8 +391,7 @@ class EndView(BoatPermissionMixin, TemplateView):
             messages.error(request, error.messages[0])
             return redirect("vehicles:boat", boat.pk)
         request.session.pop(SESSION_KEY, None)
-        here = reverse("vehicles:boat", args=[boat.pk])
-        return redirect(next_page_url(request, "drive_ended", here))
+        return redirect("vehicles:boat", boat.pk)
 
 
 class EngineView(BoatActionView):

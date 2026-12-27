@@ -1,5 +1,4 @@
 from datetime import timedelta
-from urllib.parse import urljoin
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -13,9 +12,6 @@ from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from dynamic_preferences.registries import global_preferences_registry
 
-from ephios.core import ical as core_ical
-from ephios.core import signals as core_signals
-from ephios.core.dynamic import dynamic_settings
 from ephios.core.signals import (
     HTML_HOMEPAGE_INFO,
     HTML_SHIFT_INFO,
@@ -30,21 +26,17 @@ from ephios.core.signals import (
     shift_forms,
 )
 from ephios.core.views.settings import SETTINGS_MANAGEMENT_SECTION_KEY
-from ephios.extra.bootstrap import render_alert
 from ephios.extra.permissions import PermissionField
 from ephios.modellogging.log import log_request
-from ephios_vehicles._compat import HTML_TYPE_FORM
 from ephios_vehicles.approvals import VehicleBookingHandler
 from ephios_vehicles.forms import ShiftVehicleForm
 from ephios_vehicles.models import (
     SESSION_KEY,
     Booking,
-    BookingType,
     DriveType,
     Vehicle,
     VehicleBooking,
     VehicleTracker,
-    crew_qualification_pks,
 )
 from ephios_vehicles.notifications import VehicleInspectionNotification
 
@@ -181,14 +173,26 @@ def update_due_inspections(sender, **kwargs):
 def add_settings_section(sender, request, **kwargs):
     if not request.user.is_staff:
         return []
+    url_name = request.resolver_match.url_name if request.resolver_match else ""
     return [
         {
-            "label": label,
-            "url": reverse(f"vehicles:{name}_list"),
+            "label": _("Vehicles"),
+            "url": reverse("vehicles:settings"),
             "group": SETTINGS_MANAGEMENT_SECTION_KEY,
-            "active": request.resolver_match.url_name.startswith(name),
-        }
-        for label, name in ((_("Booking types"), "bookingtype"), (_("Driving types"), "drivetype"))
+            "active": url_name == "settings",
+        },
+        {
+            "label": _("Booking types"),
+            "url": reverse("vehicles:bookingtype_list"),
+            "group": SETTINGS_MANAGEMENT_SECTION_KEY,
+            "active": url_name.startswith("bookingtype"),
+        },
+        {
+            "label": _("Driving types"),
+            "url": reverse("vehicles:drivetype_list"),
+            "group": SETTINGS_MANAGEMENT_SECTION_KEY,
+            "active": url_name.startswith("drivetype"),
+        },
     ]
 
 
@@ -234,90 +238,10 @@ def copy_shift_vehicles(sender, shift, copies, **kwargs):
 
 @receiver(
     insert_html,
-    sender=HTML_TYPE_FORM,
-    dispatch_uid="ephios_vehicles.receivers.type_warning",
+    sender=HTML_HOMEPAGE_INFO,
+    dispatch_uid="ephios_vehicles.receivers.homepage_sar_shortcut",
 )
-def type_warning(sender, request, object, **kwargs):
-    if isinstance(object, DriveType) and object == DriveType.objects.sar_drive_type():
-        message = _("This driving type is used by SAR mode. We advise to not change its meaning.")
-    elif type(object) is BookingType and object in (
-        BookingType.objects.default_booking_type(),
-        BookingType.objects.inspection_booking_type(),
-    ):
-        message = _("This booking type is used automatically. We advise to not change its meaning.")
-    else:
-        return ""
-    return render_alert(message, "warning", dismissible=False)
-
-
-# --- Optional hooks (guarded so pure stock ephios==0.27.1 never fails) ---
-
-
-def offer_buttons(sender, request, page, **kwargs):
-    # The call-out opens the vehicle list, which asks for the right to view vehicles.
-    if page != "home" or not request.user.has_perm("vehicles.view_vehicle"):
-        return []
-    sar = DriveType.objects.sar_drive_type()
-    return [
-        {
-            "label": sar.name if sar else "AKSJON",
-            "icon": f"fa-{sar.icon}" if sar and sar.icon else "fa-satellite-dish",
-            "critical": True,
-            "url": reverse("vehicles:vehicle_list") + "?sar=1",
-            "permission": "vehicles.add_vehicle_log",
-        }
-    ]
-
-
-def page_after(sender, request, after, **kwargs):
-    if after not in {"packed", "packing_back"}:
-        return None
-    # Packing for a drive on a boat leads to boat mode; going back returns to the vehicle list.
-    drive = VehicleBooking.objects.drive_of(request.user) if after == "packed" else None
-    if (
-        drive
-        and drive.vehicle_id
-        and drive.vehicle.type == Vehicle.BOAT
-        and request.user.has_perm("vehicles.add_vehicle_log")
-    ):
-        return reverse("vehicles:boat", args=[drive.vehicle_id])
-    return reverse("vehicles:vehicle_list")
-
-
-def booked_occurrences(sender, user, start, end, **kwargs):
-    CalendarEntry = getattr(core_ical, "CalendarEntry", None)
-    if CalendarEntry is None:
-        return []
-    entries = []
-    for occurrence in Vehicle.objects.for_vehicle_calendar(user).occurrences_between(start, end):
-        booking = occurrence.event
-        kind = booking.get_type_display()
-        what = f"{booking.title} ({kind})" if booking.title and kind else (booking.title or kind)
-        stamp = int(occurrence.start.timestamp())
-        entries.append(
-            CalendarEntry(
-                guid=f"vehicle-{booking.pk}-{stamp}@{dynamic_settings.SITE_URL}",
-                title=f"{booking.vehicle.name}: {what}",
-                description=booking.description,
-                start=occurrence.start,
-                end=occurrence.end,
-                link=urljoin(dynamic_settings.SITE_URL, booking.get_absolute_url()),
-            )
-        )
-    return entries
-
-
-def qualification_warning(sender, request, qualification, **kwargs):
-    if qualification.pk in crew_qualification_pks():
-        return render_alert(
-            _("This qualification is used by boat mode. We advise to not change its meaning."),
-            "warning",
-            dismissible=False,
-        )
-    return ""
-
-
-def leave_sar_mode(sender, request, **kwargs):
+def homepage_sar_shortcut(sender, request, **kwargs):
     # Coming home without driving leaves SAR mode.
     if (
         request.method == "GET"
@@ -326,11 +250,6 @@ def leave_sar_mode(sender, request, **kwargs):
         and VehicleBooking.objects.drive_of(request.user) is None
     ):
         del request.session[SESSION_KEY]
-
-
-def homepage_sar_shortcut(sender, request, **kwargs):
-    """Stock-ephios fallback for the SAR call-out button and leaving SAR mode on the home page."""
-    leave_sar_mode(sender, request, **kwargs)
     if not (
         request.user.has_perm("vehicles.view_vehicle")
         and request.user.has_perm("vehicles.add_vehicle_log")
@@ -347,34 +266,3 @@ def homepage_sar_shortcut(sender, request, **kwargs):
         icon,
         sar.name,
     )
-
-
-if (_page_buttons := getattr(core_signals, "page_buttons", None)) is not None:
-    _page_buttons.connect(offer_buttons, dispatch_uid="ephios_vehicles.receivers.offer_buttons")
-else:
-    insert_html.connect(
-        homepage_sar_shortcut,
-        sender=HTML_HOMEPAGE_INFO,
-        dispatch_uid="ephios_vehicles.receivers.homepage_sar_shortcut",
-    )
-
-if (_next_page := getattr(core_signals, "next_page", None)) is not None:
-    _next_page.connect(page_after, dispatch_uid="ephios_vehicles.receivers.page_after")
-
-if (
-    (_calendar_occurrences := getattr(core_signals, "calendar_occurrences", None)) is not None
-    and getattr(core_ical, "CalendarEntry", None) is not None
-):
-    _calendar_occurrences.connect(
-        booked_occurrences, dispatch_uid="ephios_vehicles.receivers.booked_occurrences"
-    )
-
-if (_html_qual_form := getattr(core_signals, "HTML_QUALIFICATION_FORM", None)) is not None:
-    insert_html.connect(
-        qualification_warning,
-        sender=_html_qual_form,
-        dispatch_uid="ephios_vehicles.receivers.qualification_warning",
-    )
-
-if (_home_view := getattr(core_signals, "home_view", None)) is not None:
-    _home_view.connect(leave_sar_mode, dispatch_uid="ephios_vehicles.receivers.leave_sar_mode")

@@ -30,7 +30,6 @@ from recurrence.fields import RecurrenceField
 from ephios.core.models import Qualification, QualificationGrant, Shift, UserProfile
 from ephios.core.services.qualification import QualificationUniverse
 from ephios.extra.database import OF_SELF
-from ephios_vehicles._compat import foreign_key, indexes
 from ephios.extra.permissions import get_groups_with_perms
 from ephios.modellogging.log import (
     ModelFieldsLogConfig,
@@ -370,15 +369,44 @@ class VehicleBooking(models.Model):
     The driver can change while a drive is open, without ending and re-starting the log.
     """
 
-    vehicle = foreign_key(Vehicle, models.PROTECT, "bookings", _("Vehicle"))
-    drive_type = foreign_key("vehicles.DriveType", models.SET_NULL, "drives", _("Drive type"))
-    current_driver = foreign_key(
-        settings.AUTH_USER_MODEL, models.SET_NULL, "current_bookings", _("Current driver")
+    vehicle = models.ForeignKey(
+        Vehicle,
+        on_delete=models.PROTECT,
+        related_name="bookings",
+        verbose_name=_("Vehicle"),
+        null=True,
+        blank=True,
+        db_index=False,
+    )
+    drive_type = models.ForeignKey(
+        "vehicles.DriveType",
+        on_delete=models.SET_NULL,
+        related_name="drives",
+        verbose_name=_("Drive type"),
+        null=True,
+        blank=True,
+        db_index=False,
+    )
+    current_driver = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="current_bookings",
+        verbose_name=_("Current driver"),
+        null=True,
+        blank=True,
+        db_index=False,
     )
     purpose = models.CharField(max_length=100, verbose_name=_("Purpose"))
     location = models.CharField(max_length=150, blank=True, verbose_name=_("Location"))
     opened_at = models.DateTimeField(default=timezone.now, verbose_name=_("Started"))
-    opened_by = foreign_key(settings.AUTH_USER_MODEL, models.SET_NULL, "+")
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     closed_at = models.DateTimeField(null=True, blank=True, verbose_name=_("Ended"))
 
     objects = VehicleBookingManager.from_queryset(VehicleBookingQuerySet)()
@@ -399,7 +427,9 @@ class VehicleBooking(models.Model):
         ]
         indexes = [
             models.Index(fields=["current_driver"], name="vehicle_booking_driver_idx"),
-            *indexes("vehicle_booking", "vehicle", "opened_by", "drive_type"),
+            models.Index(fields=["vehicle"], name="vehicle_booking_vehicle_idx"),
+            models.Index(fields=["opened_by"], name="vehicle_booking_opened_by_idx"),
+            models.Index(fields=["drive_type"], name="vehicle_booking_drive_type_idx"),
         ]
 
     @property
@@ -731,10 +761,34 @@ class VehicleLog(models.Model):
 
     KINDS = [Kind.READING]
 
-    vehicle = foreign_key(Vehicle, models.PROTECT, "log_entries", _("Vehicle"), blank=False)
-    booking = foreign_key(VehicleBooking, models.SET_NULL, "entries", _("Vehicle booking"))
+    vehicle = models.ForeignKey(
+        Vehicle,
+        on_delete=models.PROTECT,
+        related_name="log_entries",
+        verbose_name=_("Vehicle"),
+        null=True,
+        blank=False,
+        db_index=False,
+    )
+    booking = models.ForeignKey(
+        VehicleBooking,
+        on_delete=models.SET_NULL,
+        related_name="entries",
+        verbose_name=_("Vehicle booking"),
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     # A trip logged through the QR code names its driver without an account.
-    driver = foreign_key(settings.AUTH_USER_MODEL, models.SET_NULL, "driving_log", _("Driver"))
+    driver = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="driving_log",
+        verbose_name=_("Driver"),
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     driver_name = models.CharField(max_length=150, blank=True, verbose_name=_("Driver"))
     stage = models.CharField(max_length=10, choices=STAGES, verbose_name=_("Registration"))
     # Kilometres in a car, hours otherwise: the log reads its label off the vehicle. A position
@@ -755,9 +809,31 @@ class VehicleLog(models.Model):
     # An engine run's stop, or when a crew member went ashore.
     ended_at = models.DateTimeField(null=True, blank=True, verbose_name=_("Stoppet"))
     # Who put a crew member aboard, and who took them ashore.
-    recorded_by = foreign_key(settings.AUTH_USER_MODEL, models.SET_NULL, "+")
-    ended_by = foreign_key(settings.AUTH_USER_MODEL, models.SET_NULL, "+")
-    drive_type = foreign_key(DriveType, models.SET_NULL, "+", _("Oppdrag"))
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
+    drive_type = models.ForeignKey(
+        DriveType,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name=_("Oppdrag"),
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     text = models.TextField(blank=True, verbose_name=_("Tekst"))
     role = models.CharField(
         max_length=20, choices=CrewRole.choices, blank=True, verbose_name=_("Rolle")
@@ -802,9 +878,10 @@ class VehicleLog(models.Model):
         indexes = [
             models.Index(fields=["vehicle", "kind", "recorded_at"], name="vehicle_log_vehicle_idx"),
             models.Index(fields=["booking", "kind"], name="vehicle_log_booking_idx"),
-            *indexes(
-                "vehicle_log", "driver", "recorded_by", "ended_by", "drive_type"
-            ),
+            models.Index(fields=["driver"], name="vehicle_log_driver_idx"),
+            models.Index(fields=["recorded_by"], name="vehicle_log_recorded_by_idx"),
+            models.Index(fields=["ended_by"], name="vehicle_log_ended_by_idx"),
+            models.Index(fields=["drive_type"], name="vehicle_log_drive_type_idx"),
             models.Index(fields=["packing_plan_id"], name="vehicle_log_packing_plan_idx"),
             models.Index(fields=["imei", "recorded_at"], name="vehicle_log_imei_idx"),
         ]
@@ -1179,7 +1256,14 @@ def _default_timezone():
 class Booking(models.Model):
     title = models.CharField(max_length=200, blank=True, verbose_name=_("Title"))
     description = models.TextField(blank=True)
-    type = foreign_key(BookingType, models.SET_NULL, verbose_name=_("Type"))
+    type = models.ForeignKey(
+        BookingType,
+        on_delete=models.SET_NULL,
+        verbose_name=_("Type"),
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     # The vehicle's EU inspection deadline, kept up to date from Statens vegvesen.
     is_vehicle_inspection = models.BooleanField(default=False, editable=False)
     # Read from starts_at in repeat_timezone; see repeats.py.
@@ -1187,9 +1271,31 @@ class Booking(models.Model):
     repeat_timezone = models.CharField(max_length=64, default=_default_timezone)
     # Whether what the booking takes is unavailable to other bookings during its period.
     blocks_capacity = models.BooleanField(default=True)
-    vehicle = foreign_key(Vehicle, models.PROTECT, "+", _("Vehicle"))
-    shift = foreign_key(Shift, models.CASCADE, "bookings")
-    booked_by = foreign_key(settings.AUTH_USER_MODEL, models.SET_NULL, "bookings")
+    vehicle = models.ForeignKey(
+        Vehicle,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name=_("Vehicle"),
+        null=True,
+        blank=True,
+        db_index=False,
+    )
+    shift = models.ForeignKey(
+        Shift,
+        on_delete=models.CASCADE,
+        related_name="bookings",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
+    booked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="bookings",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     starts_at = models.DateTimeField(verbose_name=_("Start"))
     ends_at = models.DateTimeField(verbose_name=_("End"))
 
@@ -1212,7 +1318,10 @@ class Booking(models.Model):
         ]
         indexes = [
             models.Index(fields=["starts_at", "ends_at"], name="booking_period_idx"),
-            *indexes("booking", "vehicle", "shift", "booked_by", "type"),
+            models.Index(fields=["vehicle"], name="booking_vehicle_idx"),
+            models.Index(fields=["shift"], name="booking_shift_idx"),
+            models.Index(fields=["booked_by"], name="booking_booked_by_idx"),
+            models.Index(fields=["type"], name="booking_type_idx"),
         ]
 
     def __str__(self):

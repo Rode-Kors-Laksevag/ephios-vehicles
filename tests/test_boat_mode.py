@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.contrib.messages.test import MessagesTestMixin
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from dynamic_preferences.registries import global_preferences_registry
@@ -26,7 +26,6 @@ from ephios_vehicles.models import (
     VehicleBooking,
     VehicleLog,
 )
-from ephios_vehicles.receivers import qualification_warning
 from tests.conftest import enable_vehicles_plugin, seed_default_types
 
 PERMISSIONS = ("vehicles.view_vehicle", "vehicles.add_vehicle_log")
@@ -424,17 +423,13 @@ class DriveTests(BoatModeTestCase):
         self.client.force_login(ola)
         self.assertNotContains(self.client.get(reverse("vehicles:vehicle_list")), self.url("boat"))
 
-    def test_boat_qualification_and_system_types_show_warning_banners(self):
-        fs = self.qualifications[CrewRole.FARTOYSJEF]
+    def test_system_types_show_warning_banners(self):
         sar = DriveType.objects.sar_drive_type()
         default_booking = BookingType.objects.default_booking_type()
         admin = UserProfile.objects.create(
             email="qual-admin@example.test", display_name="Admin", is_staff=True, is_superuser=True
         )
         self.client.force_login(admin)
-        # On pure stock ephios, qualification_warning is guarded; verify the receiver logic directly.
-        req = RequestFactory().get("/")
-        self.assertIn("boat mode", qualification_warning(None, req, fs))
         sar_page = self.client.get(reverse("vehicles:drivetype_edit", args=[sar.pk]))
         self.assertContains(sar_page, "alert-warning")
         self.assertContains(sar_page, "SAR mode")

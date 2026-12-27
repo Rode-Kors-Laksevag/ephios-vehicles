@@ -8,7 +8,7 @@ from django.utils.safestring import mark_safe
 from django.utils.timesince import TIME_STRINGS, timeuntil
 from django.utils.translation import gettext, ngettext, npgettext_lazy
 
-from ephios_vehicles._compat import get_dark_mode_background, get_text_color_for_hex
+from ephios.extra.colors import calculate_luminance, get_text_color_for_background
 from ephios_vehicles.models import Booking, BookingType, Occurrence
 
 register = template.Library()
@@ -43,14 +43,36 @@ def qr_png_data_uri(text, scale=6):
     return segno.make(str(text)).png_data_uri(scale=scale)
 
 
+def _get_dark_mode_background(hex_color: str):
+    """Lift very dark badge colours (like default #343a40) so they separate from dark cards."""
+    rgb = tuple(bytes.fromhex(hex_color[1:]))
+    if calculate_luminance(rgb) >= 0.06:
+        return None
+    if max(rgb) - min(rgb) <= 20:
+        return "var(--bs-border-color)"
+
+    def tint(factor):
+        return tuple(round(channel + (255 - channel) * factor) for channel in rgb)
+
+    lo, hi = 0.0, 1.0
+    for _ in range(16):
+        mid = (lo + hi) / 2
+        if calculate_luminance(tint(mid)) < 0.08:
+            lo = mid
+        else:
+            hi = mid
+    return f"#{bytes(tint(hi)).hex()}"
+
+
 @register.simple_tag(name="booking_type_colors")
 def booking_type_colors():
     css = SHADES
     for pk, color in BookingType.objects.values_list("pk", "color"):
         cls = BookingType.css_class(pk)
-        text = get_text_color_for_hex(color)
+        rgb = (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16))
+        text = get_text_color_for_background(calculate_luminance(rgb))
         css += f".{cls}{{--booking-type-color:{color};--booking-type-text:{text}}}"
-        if dark_bg := get_dark_mode_background(color):
+        if dark_bg := _get_dark_mode_background(color):
             # too dark for dots, borders and boxes on dark surfaces: those start from its 40% tint
             css += (
                 f"[data-bs-theme=dark] .{cls}"

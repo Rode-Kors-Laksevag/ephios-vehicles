@@ -7,6 +7,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 from guardian.shortcuts import assign_perm
 
+from ephios_vehicles import repeats as schedule
 from ephios_vehicles.forms import BookingForm
 from ephios_vehicles.models import Booking, BookingType
 from tests.conftest import VehicleTestCase
@@ -18,7 +19,8 @@ class BookingFormTests(VehicleTestCase):
         self.client.force_login(self.booker)
         response = self.client.get(reverse("vehicles:booking_create"))
         self.assertContains(response, 'name="repeats"')
-        self.assertContains(response, 'id="start_input" value="id_start_date"')
+        self.assertContains(response, "recurrence-widget")
+        self.assertContains(response, "recurrence-widget.js")
         booking = Booking.objects.create(
             booked_by=self.booker,
             title="Booking form check",
@@ -28,6 +30,7 @@ class BookingFormTests(VehicleTestCase):
         )
         response = self.client.get(reverse("vehicles:booking_edit", args=[booking.pk]))
         self.assertContains(response, 'name="repeats"')
+        self.assertContains(response, "recurrence-widget")
         self.assertContains(response, booking.title)
 
     def test_a_booking_opens_on_its_own_page_and_is_edited_from_its_menu(self):
@@ -166,3 +169,11 @@ class BookingFormTests(VehicleTestCase):
             + f"?vehicle={self.car.pk}&type={maintenance.pk}&title=Rutinekontroll"
         )
         self.assertContains(response, "Rutinekontroll")
+
+    def test_settles_handles_count_bounded_rule(self):
+        import recurrence
+
+        zone = timezone.get_current_timezone()
+        start = datetime(2026, 10, 1, 10, 0, tzinfo=zone)
+        parsed = recurrence.deserialize("RRULE:FREQ=DAILY;COUNT=4\nRRULE:FREQ=WEEKLY")
+        self.assertEqual(schedule.settles(parsed, start), datetime(2026, 10, 4, 10, 0, tzinfo=zone))

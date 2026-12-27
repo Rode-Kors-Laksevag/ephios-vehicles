@@ -9,7 +9,6 @@ from django.utils.translation import gettext_lazy as _
 from django.views.generic import DeleteView, DetailView, UpdateView
 
 from ephios.core.models import Consequence
-from ephios.extra.csp import csp_allow_unsafe_eval
 from ephios.extra.mixins import CustomCheckPermissionMixin
 from ephios_vehicles.forms import BookingForm, booking_times
 from ephios_vehicles.models import Booking, BookingType
@@ -27,7 +26,6 @@ class BookingDetailView(LoginRequiredMixin, DetailView):
         )
 
 
-@csp_allow_unsafe_eval
 class BookingUpdateView(LoginRequiredMixin, CustomCheckPermissionMixin, UpdateView):
     model = Booking
     form_class = BookingForm

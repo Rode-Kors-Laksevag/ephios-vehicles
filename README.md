@@ -5,14 +5,14 @@ Standalone **Vehicle Management** plugin for stock [ephios](https://ephios.de/) 
 ## Features
 
 - **Fleet management**: Manage cars, ATVs, boats, and trailers with automatic photo EXIF orientation & resizing (pure Pillow), odometer/engine-hour tracking, fuel levels, and low-fuel thresholds.
-- **Bookings & calendar**: List, month calendar, and day column views; recurring bookings (`django-recurrence`); configurable booking types with custom colors, default descriptions, group visibility, and responsible users/groups; approval requests via ephios Consequences for users without direct booking permissions; maintenance & unavailability blocking.
-- **Shift integration**: Reserve vehicles directly on shifts (`shift_forms`), show reserved vehicles on shift pages, and preserve vehicle reservations when copying shifts.
+- **Bookings & calendar**: List, month calendar, and day column views; recurring bookings using stock `django-recurrence` (`RecurrenceField` and built-in `RecurrenceWidget`); configurable booking types with custom colors (via stock `ephios.extra.colors`), default descriptions, group visibility, and responsible users/groups; approval requests via ephios Consequences for users without direct booking permissions; maintenance & unavailability blocking.
+- **Shift integration**: Reserve vehicles directly on shifts (`shift_forms`), show reserved vehicles on shift pages (`HTML_SHIFT_INFO`), and preserve vehicle reservations when copying shifts (`shift_copy`).
 - **Driving log & QR trip registration**: Start/take over/end drives for fleet vehicles or private cars, full searchable/filterable driving log per car, and signed public QR links (generated with pure-Python `segno`, no extra `INSTALLED_APPS` required).
 - **Periodic inspections (EU-kontroll)**: Optional daily lookup against Statens vegvesen (`custom_services__inspection_api_key`) with automatic inspection deadline bookings and notifications.
 - **GPS & AIS telemetry**:
   - Teltonika Codec 8 Extended TCP receiver (`python -m ephios receive_telemetry` on port 5027) for 15-digit IMEI GPS trackers.
   - BarentsWatch AIS integration (`custom_services__barentswatch_client_id` / `custom_services__barentswatch_client_secret`) for 9-digit MMSI vessels.
-- **Boat & SAR mode**: Dedicated boat operations UI with crew seating by configured ephios qualifications, engine hour timer, find markers, boat logbook, monthly UTC radio log, interactive Leaflet mission planner with live AIS SSE relay, and optional OpenDrift Leeway drift simulation.
+- **Boat & SAR mode**: Dedicated boat operations UI with crew seating by configured ephios qualifications, engine hour timer, find markers, boat logbook, monthly UTC radio log, interactive Leaflet mission planner with live AIS SSE relay, homepage SAR call-out shortcut (`HTML_HOMEPAGE_INFO`), and optional OpenDrift Leeway drift simulation.
 
 ## Installation
 
@@ -40,23 +40,24 @@ No edits to `ephios.settings`, `INSTALLED_APPS`, `MIDDLEWARE`, or `urls.py` are 
 
 ### Settings (UI)
 
-Staff users can configure:
+Staff users configure everything in the stock ephios Settings UI under **Management**:
+
+- **Settings -> Vehicles** (`/vehicles/settings/`):
+  - `vehicles__map_default_latitude` / `vehicles__map_default_longitude`: Fallback center for the boat mission planner and OpenDrift map when a boat has no recorded position (default: `59.91`, `10.75`).
+  - `vehicles__map_tiles_url`: Slippy map tile template URL for nautical charts (default: Kartverket sea chart WMTS).
+  - `custom_services__inspection_api_key`: Statens vegvesen EU-kontroll API key.
+  - `custom_services__barentswatch_client_id` / `custom_services__barentswatch_client_secret`: BarentsWatch AIS API credentials.
 - **Settings -> Booking types** and **Settings -> Driving types**
-- Dynamic preferences (optional external integrations):
-  - `custom_services__inspection_api_key` (Statens vegvesen EU-kontroll API key)
-  - `custom_services__barentswatch_client_id` and `custom_services__barentswatch_client_secret` (BarentsWatch AIS API)
-- Internal dynamic preferences (optional role/type bindings):
-  - `internal__vehicles_shift_booking_type`
-  - `internal__vehicles_inspection_booking_type`
-  - `internal__vehicles_sar_drive_type`
-  - `internal__vehicles_crew_fartoysjef_qualification`
-  - `internal__vehicles_crew_nestkommanderende_qualification`
-  - `internal__vehicles_crew_matros_qualification`
 
-### Optional Django settings
+### Internal dynamic preferences
 
-- `VEHICLES_DEFAULT_MAP_CENTER`: `(lat, lon)` tuple used as fallback center for the boat mission planner and OpenDrift map when a boat has no recorded position (default: `(59.91, 10.75)`).
-- `VEHICLES_MAP_TILES_URL`: Slippy map tile template URL for nautical charts (default: Kartverket sea chart WMTS).
+Optional internal bindings used by automatic bookings, SAR mode, and boat crew roles:
+- `internal__vehicles_shift_booking_type`
+- `internal__vehicles_inspection_booking_type`
+- `internal__vehicles_sar_drive_type`
+- `internal__vehicles_crew_fartoysjef_qualification`
+- `internal__vehicles_crew_nestkommanderende_qualification`
+- `internal__vehicles_crew_matros_qualification`
 
 ### Teltonika telemetry daemon
 
@@ -66,5 +67,4 @@ python -m ephios receive_telemetry
 
 ## Compatibility
 
-- Tested against pure stock `ephios==0.27.1` with zero core modifications.
-- Optional hooks (`page_buttons`, `next_page`, `calendar_occurrences`, `home_view`, `HTML_QUALIFICATION_FORM`) are guarded dynamically and integrate automatically when present.
+Built strictly on stock `ephios==0.27.1` plugin signals, mixins, preferences, and templates with zero core modifications.

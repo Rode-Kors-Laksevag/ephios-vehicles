@@ -1,7 +1,20 @@
-{% extends "vehicles/confirm_delete.html" %}
+{% extends "base.html" %}
+{% load crispy_forms_filters %}
 {% load i18n %}
 
-{% block title %}{% translate "Delete booking" %}{% endblock %}
-{% block heading %}{% translate "Delete booking" %}{% endblock %}
-{% block question %}{% blocktranslate trimmed with title=booking.title %}Are you sure you want to delete the booking {{ title }}?{% endblocktranslate %}{% endblock %}
-{% block back %}{% url "vehicles:vehicle_list" %}{% endblock %}
+{% block title %}
+    {% translate "Delete booking" %}
+{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>{% translate "Delete booking" %}</h1>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        {% if form %}{{ form|as_crispy_errors }}{% endif %}
+        <p>{% blocktranslate trimmed with title=booking.title %}Are you sure you want to delete the booking {{ title }}?{% endblocktranslate %}</p>
+        <a role="button" class="btn btn-secondary" href="{% url "vehicles:vehicle_list" %}">{% translate "Back" %}</a>
+        <button type="submit" class="btn btn-danger">{% translate "Delete" %}</button>
+    </form>
+{% endblock %}

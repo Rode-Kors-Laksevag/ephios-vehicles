@@ -1,7 +1,29 @@
 {% load i18n %}
 {% load utils %}
 
-{% include "vehicles/fragments/day_calendar_style.html" %}
+<style nonce="{{ request.csp_nonce }}">
+    .day-calendar-container {
+        grid-template-columns: {{ css_grid_columns }};
+    }
+
+    .day-calendar-content {
+        height: {{ total_height }}em;
+        background-size: {{ half_hour_height }}em {{ half_hour_height }}em;
+    }
+
+    .day-calendar-content:nth-child(odd) {
+        background-size: {{ half_hour_height }}em {{ half_hour_height }}em;
+    }
+
+    {% for column in shift_columns %}
+        .day-calendar-column-{{ column }} {
+            grid-column: {{ column }};
+        }
+    {% endfor %}
+
+    {{ css_grid_headers }}
+    {{ css_shift_tops }}
+</style>
 
 <div class="day-calendar-container">
     {% for vehicle in vehicle_columns %}
