@@ -365,7 +365,7 @@ class VehicleBooking(models.Model):
     """One drive: a registered vehicle or a private car. It is never a booking.
 
     Its drive type says what the driving is for, its items are the packing plans it packs
-    from, and the equipment it takes out is on its Depo checkout, which outlives the drive.
+    from, and the equipment it takes out is on its Depot checkout, which outlives the drive.
     The driver can change while a drive is open, without ending and re-starting the log.
     """
 

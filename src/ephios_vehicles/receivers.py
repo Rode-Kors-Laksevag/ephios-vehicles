@@ -215,7 +215,7 @@ def _get_vehicle_deviation_type():
     _, DeviationType = models
     try:
         pk = global_preferences_registry.manager().get(
-            "internal__depo_vehicle_deviation_type", no_cache=True
+            "internal__depot_vehicle_deviation_type", no_cache=True
         )
     except (KeyError, NotFoundInRegistry):
         return None
