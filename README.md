@@ -43,6 +43,7 @@ No edits to `ephios.settings`, `INSTALLED_APPS`, `MIDDLEWARE`, or `urls.py` are 
 Staff users configure everything in the stock ephios Settings UI under **Management**:
 
 - **Settings -> Vehicles** (`/vehicles/settings/`):
+  - **Add vehicle** (`/vehicles/create/`): Adding new vehicles is accessed from Settings rather than the main vehicle list.
   - `vehicles__map_default_latitude` / `vehicles__map_default_longitude`: Fallback center for the boat mission planner and OpenDrift map when a boat has no recorded position (default: `59.91`, `10.75`).
   - `vehicles__map_tiles_url`: Slippy map tile template URL for nautical charts (default: Kartverket sea chart WMTS).
   - `custom_services__inspection_api_key`: Statens vegvesen EU-kontroll API key.

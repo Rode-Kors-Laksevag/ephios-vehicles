@@ -238,6 +238,7 @@ class VehicleUpdateView(CustomPermissionRequiredMixin, UpdateView):
 class VehicleCreateView(VehicleUpdateView):
     accept_object_perms = False
     permission_required = "vehicles.add_vehicle"
+    template_name = "vehicles/vehicle_create.html"
 
     def get_object(self, queryset=None):
         return None

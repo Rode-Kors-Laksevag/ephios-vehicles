@@ -227,13 +227,23 @@ class ButtonVisibilityTests(CapabilityTestCase):
             "vehicles.add_booking",
         )
         page = self.body(reverse("vehicles:vehicle_list"))
+        self.assertNotIn(reverse("vehicles:vehicle_create"), page)
         for shown in (
-            reverse("vehicles:vehicle_create"),
             reverse("vehicles:drive_start"),
             detail_url,
             reverse("vehicles:booking_create"),
         ):
             self.assertIn(shown, page)
+        self.assertIn(
+            reverse("vehicles:vehicle_create"),
+            self.body(reverse("core:settings_personal_data")),
+        )
+        self.user.is_staff = True
+        self.user.save()
+        self.assertIn(
+            reverse("vehicles:vehicle_create"),
+            self.body(reverse("vehicles:settings")),
+        )
         self.assertIn(
             reverse("vehicles:vehicle_edit", args=[self.vehicle.pk]), self.body(detail_url)
         )

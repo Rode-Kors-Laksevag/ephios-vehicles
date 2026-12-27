@@ -31,17 +31,11 @@
         </h1>
         <div class="clearfix">{# clear the float-end above #}</div>
     </div>
-    {% if not sar_mode %}
+    {% if not sar_mode and can_book_vehicle %}
         {# no bottom padding: the card gutter and the month bar's margin make the gap #}
         <div class="d-flex flex-wrap">
-            {% if can_book_vehicle %}
-                <a class="btn btn-primary btn-sm m-1 ms-0" href="{% url "vehicles:booking_create" %}"><span
-                    class="fas fa-calendar-alt"></span> {% translate "Booking" %}</a>
-            {% endif %}
-            {% if perms.vehicles.add_vehicle and mode == "list" %}
-                <a class="btn btn-secondary btn-sm m-1 ms-0" href="{% url "vehicles:vehicle_create" %}"><span
-                    class="fa fa-plus"></span> {% translate "Add Vehicle" %}</a>
-            {% endif %}
+            <a class="btn btn-primary btn-sm m-1 ms-0" href="{% url "vehicles:booking_create" %}"><span
+                class="fas fa-calendar-alt"></span> {% translate "Booking" %}</a>
         </div>
     {% endif %}
 

@@ -56,7 +56,7 @@ class VehicleCalendarTests(TestCase):
         self.assertContains(started, "Calendar car")
         self.assertContains(started, "Overnight duty")
         self.assertContains(self.client.get(reverse("vehicles:vehicle_list")), "Overnight duty")
-        self.assertContains(
+        self.assertNotContains(
             self.client.get(reverse("vehicles:vehicle_list"), {"mode": "list"}),
             reverse("vehicles:vehicle_create"),
         )

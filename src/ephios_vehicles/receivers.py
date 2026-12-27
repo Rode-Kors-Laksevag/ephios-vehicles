@@ -171,25 +171,35 @@ def update_due_inspections(sender, **kwargs):
 
 @receiver(settings_sections, dispatch_uid="ephios_vehicles.receivers.settings_sections")
 def add_settings_section(sender, request, **kwargs):
-    if not request.user.is_staff:
-        return []
     match = request.resolver_match
     in_vehicles = bool(match and match.app_name == "vehicles")
     url_name = match.url_name if in_vehicles else ""
-    return [
-        {
-            "label": _("Vehicles"),
-            "url": reverse("vehicles:settings"),
-            "group": SETTINGS_MANAGEMENT_SECTION_KEY,
-            "active": url_name == "settings" or url_name.startswith("drivetype"),
-        },
-        {
-            "label": _("Booking types"),
-            "url": reverse("vehicles:bookingtype_list"),
-            "group": SETTINGS_MANAGEMENT_SECTION_KEY,
-            "active": url_name.startswith("bookingtype"),
-        },
-    ]
+    if request.user.is_staff:
+        return [
+            {
+                "label": _("Vehicles"),
+                "url": reverse("vehicles:settings"),
+                "group": SETTINGS_MANAGEMENT_SECTION_KEY,
+                "active": url_name in ("settings", "vehicle_create")
+                or url_name.startswith("drivetype"),
+            },
+            {
+                "label": _("Booking types"),
+                "url": reverse("vehicles:bookingtype_list"),
+                "group": SETTINGS_MANAGEMENT_SECTION_KEY,
+                "active": url_name.startswith("bookingtype"),
+            },
+        ]
+    if request.user.has_perm("vehicles.add_vehicle"):
+        return [
+            {
+                "label": _("Add vehicle"),
+                "url": reverse("vehicles:vehicle_create"),
+                "group": SETTINGS_MANAGEMENT_SECTION_KEY,
+                "active": url_name == "vehicle_create",
+            }
+        ]
+    return []
 
 
 @receiver(

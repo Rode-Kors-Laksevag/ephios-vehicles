@@ -7,6 +7,13 @@
 {% endblock %}
 
 {% block settings_content %}
+    {% if perms.vehicles.add_vehicle %}
+        <div class="mb-4">
+            <a class="btn btn-secondary" href="{% url "vehicles:vehicle_create" %}"><span
+                class="fa fa-plus"></span> {% translate "Add vehicle" %}</a>
+        </div>
+    {% endif %}
+
     <form method="post" class="mb-4">
         {% csrf_token %}
         {{ form|crispy }}

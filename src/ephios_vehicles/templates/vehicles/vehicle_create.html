@@ -1,0 +1,16 @@
+{% extends "core/settings/settings_base.html" %}
+{% load crispy_forms_filters %}
+{% load i18n %}
+
+{% block settings_title %}
+    - {% translate "Add vehicle" %}
+{% endblock %}
+
+{% block settings_content %}
+    <form method="post" enctype="multipart/form-data" class="mb-3">
+        {% csrf_token %}
+        {{ form|crispy }}
+        <a role="button" class="btn btn-secondary" href="{% if request.user.is_staff %}{% url "vehicles:settings" %}{% else %}{% url "vehicles:vehicle_list" %}{% endif %}">{% translate "Cancel" %}</a>
+        <input type="submit" class="btn btn-primary float-end" value="{% translate 'Save' %}">
+    </form>
+{% endblock %}
