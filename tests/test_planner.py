@@ -101,27 +101,23 @@ class PlannerTests(BoatModeTestCase):
         self.assertRedirects(response, url)
 
         custom_tiles = "https://tiles.example.test/{z}/{x}/{y}.png"
-        fake_prefs = {
-            "map__default_latitude": 60.39,
-            "map__default_longitude": 5.32,
-            "map__sea_tile_url": custom_tiles,
-        }
-        from dynamic_preferences.registries import global_preferences_registry
-
-        manager_cls = type(global_preferences_registry.manager())
-        orig_get = manager_cls.get
-        with (
-            mock.patch("ephios_vehicles.views.boat.is_receiver_path_enabled", return_value=True),
-            mock.patch.object(
-                manager_cls,
-                "get",
-                side_effect=lambda self_mgr, key, *args, **kwargs: (
-                    fake_prefs[key] if key in fake_prefs else orig_get(self_mgr, key, *args, **kwargs)
-                ),
-                autospec=True,
-            ),
-        ):
-            planner = self.client.get(self.url("boat_planner"))
+        map_url = reverse("vehicles:map_settings")
+        map_response = self.client.post(
+            map_url,
+            {
+                "map__tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                "map__tile_attribution": "© OpenStreetMap contributors",
+                "map__sea_tile_url": custom_tiles,
+                "map__default_latitude": "60.39",
+                "map__default_longitude": "5.32",
+                "map__default_zoom": "12",
+                "map__geozone_latitude": "",
+                "map__geozone_longitude": "",
+                "map__geozone_radius_meters": "300",
+            },
+        )
+        self.assertRedirects(map_response, map_url)
+        planner = self.client.get(self.url("boat_planner"))
         self.assertEqual(planner.context["default_lat"], 60.39)
         self.assertEqual(planner.context["default_lon"], 5.32)
         self.assertEqual(planner.context["tiles_url"], custom_tiles)

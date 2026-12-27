@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "ephios-vehicles"
 version = "0.1.0"
-description = "Vehicle management, bookings, driving log, inspections, telemetry, and boat/SAR mode plugin for ephios"
+description = "Standalone vehicle management, bookings, driving log, inspections, telemetry, live map, geozone monitoring, and boat/SAR mode plugin for ephios"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

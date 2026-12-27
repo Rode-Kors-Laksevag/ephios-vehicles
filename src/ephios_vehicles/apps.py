@@ -15,7 +15,7 @@ class PluginApp(PluginConfig):
         name = _("Vehicle Management")
         author = "Laksevåg Røde Kors"
         description = _(
-            "This plugin lets you manage vehicles, bookings, driving logs, maintenance and inspections."
+            "Manage vehicles, bookings, driving logs, inspections, live vehicle map, route tracks, and geozone monitoring."
         )
 
     def ready(self):

@@ -1,17 +1,21 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
+from django.apps import apps
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, Max, OuterRef, Q
 from django.db.models.signals import post_delete, pre_save
 from django.dispatch import receiver
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
+from dynamic_preferences.exceptions import NotFoundInRegistry
 from dynamic_preferences.registries import global_preferences_registry
 
+from ephios.core.plugins import is_receiver_path_enabled
 from ephios.core.signals import (
     HTML_HOMEPAGE_INFO,
     HTML_SHIFT_INFO,
@@ -61,6 +65,11 @@ PERMISSION_FIELDS = {
         _("If checked, users in this group can view the driving log."),
         ["vehicles.view_vehicle_log"],
     ),
+    "vehicle_position_view": (
+        _("Can view vehicle locations"),
+        _("If checked, users in this group can view vehicle locations."),
+        ["vehicles.view_position_vehicle"],
+    ),
     "booking_change": (
         _("Can manage bookings"),
         _(
@@ -106,18 +115,36 @@ def cleanup_deleted_vehicle_photo(sender, instance, **kwargs):
         transaction.on_commit(lambda: _safe_delete_file(storage, name))
 
 
+NON_VEHICLES_NAV_PAGES = frozenset({
+    "map",
+    "map_positions",
+    "map_settings",
+    "settings",
+    "vehicle_create",
+})
+
+
 @receiver(nav_link, dispatch_uid="ephios_vehicles.receivers.nav_link")
 def add_nav_link(sender, request, **kwargs):
-    if not request.user.has_perm("vehicles.view_vehicle"):
-        return []
+    links = []
     match = request.resolver_match
-    return [
-        {
+    in_vehicles = bool(match and match.app_name == "vehicles")
+    url_name = match.url_name if in_vehicles else ""
+    if request.user.has_perm("vehicles.view_vehicle"):
+        links.append({
             "label": _("Vehicles"),
             "url": reverse("vehicles:vehicle_list"),
-            "active": bool(match and match.app_name == "vehicles"),
-        }
-    ]
+            "active": in_vehicles
+            and url_name not in NON_VEHICLES_NAV_PAGES
+            and not url_name.startswith(("bookingtype", "drivetype")),
+        })
+    if request.user.has_perm("vehicles.view_position_vehicle"):
+        links.append({
+            "label": _("Map"),
+            "url": reverse("vehicles:map"),
+            "active": in_vehicles and url_name == "map",
+        })
+    return links
 
 
 @receiver(
@@ -169,6 +196,78 @@ def update_due_inspections(sender, **kwargs):
             vehicle.update_inspection()
 
 
+def _get_deviation_models():
+    if not (
+        apps.is_installed("ephios_deviations") and is_receiver_path_enabled("ephios_deviations")
+    ):
+        return None
+    try:
+        from ephios_deviations.models import Deviation, DeviationType
+    except ImportError:
+        return None
+    return Deviation, DeviationType
+
+
+def _get_vehicle_deviation_type():
+    models = _get_deviation_models()
+    if models is None:
+        return None
+    _, DeviationType = models
+    try:
+        pk = global_preferences_registry.manager().get(
+            "internal__depo_vehicle_deviation_type", no_cache=True
+        )
+    except (KeyError, NotFoundInRegistry):
+        return None
+    return DeviationType.objects.filter(pk=pk).first() if pk and str(pk).isdigit() else None
+
+
+def report_vehicle(vehicle, since, title, text, **values):
+    deviation_models = _get_deviation_models()
+    if deviation_models is None:
+        return
+    Deviation, _ = deviation_models
+    from ephios_deviations.notifications import NewDeviationNotification
+
+    title = title.format(vehicle=vehicle.name)
+    if Deviation.objects.for_subject(vehicle).filter(title=title, created__gt=since).exists():
+        return
+    note = _("This deviation was created automatically.")
+    text = f"{text.format(vehicle=vehicle.name, **values)}\n\n{note}"
+    kind = _get_vehicle_deviation_type()
+    deviation = Deviation.report(None, title, text, subject=vehicle, type=kind)
+    NewDeviationNotification.send(deviation)
+
+
+@receiver(periodic_signal, dispatch_uid="ephios_vehicles.receivers.report_vehicles")
+def report_vehicles(sender, **kwargs):
+    from ephios_vehicles.views.map import geozone
+
+    zone = geozone()
+    if zone is None or _get_deviation_models() is None:
+        return
+    for vehicle in Vehicle.objects.exclude(sender=""):
+        limit = vehicle.fuel_limit
+        last = VehicleTracker.objects.filter(imei=vehicle.sender).aggregate(
+            home=Max("recorded_at", filter=zone),
+            out=Max("recorded_at", filter=Q(latitude__isnull=False) & ~zone),
+            full=Max("recorded_at", filter=Q(fuel__gte=limit or 0)),
+        )
+        home, out = last["home"], last["out"]
+        full = last["full"] or datetime.min.replace(tzinfo=UTC)
+        if home and out and out > home and not vehicle.bookings.unfinished().exists():
+            text = _("{vehicle} has left the geozone without a registered driver, {time}.")
+            when = date_format(timezone.localtime(home), "SHORT_DATETIME_FORMAT")
+            report_vehicle(vehicle, home, _("Unregistered driving in {vehicle}"), text, time=when)
+        wait = max(full, out or full)
+        low = None not in (vehicle.fuel, limit) and vehicle.fuel < limit
+        if low and home and home > wait and wait < timezone.now() - timedelta(hours=2):
+            # xgettext:no-python-format
+            text = _("The fuel level on {vehicle} is {fuel} %, the minimum level is {minimum} %.")
+            title = _("Low fuel on {vehicle}")
+            report_vehicle(vehicle, full, title, text, fuel=vehicle.fuel, minimum=limit)
+
+
 @receiver(settings_sections, dispatch_uid="ephios_vehicles.receivers.settings_sections")
 def add_settings_section(sender, request, **kwargs):
     match = request.resolver_match
@@ -188,6 +287,12 @@ def add_settings_section(sender, request, **kwargs):
                 "url": reverse("vehicles:bookingtype_list"),
                 "group": SETTINGS_MANAGEMENT_SECTION_KEY,
                 "active": url_name.startswith("bookingtype"),
+            },
+            {
+                "label": _("Map"),
+                "url": reverse("vehicles:map_settings"),
+                "group": SETTINGS_MANAGEMENT_SECTION_KEY,
+                "active": url_name == "map_settings",
             },
         ]
     if request.user.has_perm("vehicles.add_vehicle"):

@@ -12,6 +12,10 @@ Standalone **Vehicle Management** plugin for stock [ephios](https://ephios.de/) 
 - **GPS & AIS telemetry**:
   - Teltonika Codec 8 Extended TCP receiver (`python -m ephios receive_telemetry` on port 5027) for 15-digit IMEI GPS trackers.
   - BarentsWatch AIS integration (`custom_services__barentswatch_client_id` / `custom_services__barentswatch_client_secret`) for 9-digit MMSI vessels.
+- **Live vehicle map & geozone monitoring (`/map/`)**:
+  - Interactive Leaflet map (assets bundled locally) showing real-time GPS/AIS vehicle positions and historical route tracks (up to 8 days) with time window and vehicle filters, gated by **Can view vehicle locations** (`vehicles.view_position_vehicle`).
+  - Configurable map tiles, attribution, nautical chart tile URL, default center/zoom, and home-base geozone coordinates/radius under **Settings -> Management -> Map** (`/map/settings/`), with automatic dynamic CSP `img-src` updates.
+  - Optional automatic geozone (unregistered driving) and low-fuel deviation reporting when `ephios-deviations` is also installed and enabled.
 - **Boat & SAR mode**: Dedicated boat operations UI with crew seating by configured ephios qualifications, engine hour timer, find markers, boat logbook, monthly UTC radio log, interactive Leaflet mission planner with live AIS SSE relay, homepage SAR call-out shortcut (`HTML_HOMEPAGE_INFO`), and optional OpenDrift Leeway drift simulation.
 
 ## Installation
@@ -47,8 +51,12 @@ Staff users configure everything in the stock ephios Settings UI under **Managem
   - `custom_services__inspection_api_key`: Statens vegvesen EU-kontroll API key.
   - `custom_services__barentswatch_client_id` / `custom_services__barentswatch_client_secret`: BarentsWatch AIS API credentials.
   - Driving types management (create, edit, delete driving types).
-  - Note: Map tile URLs, default map coordinates, and geozone settings are managed under **Settings -> Map** when `ephios-map` is installed; without `ephios-map`, boat maps fall back to Kartverket sea charts.
 - **Settings -> Booking types** (`/vehicles/booking-types/`)
+- **Settings -> Map** (`/map/settings/`):
+  - `map__tile_url` / `map__tile_attribution`: Slippy-map tile template URL and attribution for `/map/`.
+  - `map__sea_tile_url`: Nautical chart tile template URL for the boat mission planner and OpenDrift maps (default: Kartverket sea chart WMTS).
+  - `map__default_latitude` / `map__default_longitude` / `map__default_zoom`: Default map center and zoom level.
+  - `map__geozone_latitude` / `map__geozone_longitude` / `map__geozone_radius_meters`: Optional home-base geozone bounding box for automatic vehicle geozone and low-fuel deviation reporting.
 
 ### Internal dynamic preferences
 

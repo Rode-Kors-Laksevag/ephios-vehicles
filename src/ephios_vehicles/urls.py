@@ -21,6 +21,7 @@ from ephios_vehicles.views.drive import (
     DriveEndView,
     DriveStartView,
 )
+from ephios_vehicles.views.map import MapPositionsView, MapSettingsView, MapView
 from ephios_vehicles.views.opendrift import OpenDriftResultView, OpenDriftView
 from ephios_vehicles.views.planner import PlannerView, ShipsView
 from ephios_vehicles.views.radio import RadioLogView
@@ -54,6 +55,9 @@ urlpatterns = [
     path("vehicles/<int:pk>/photo/", VehiclePhotoView.as_view(), name="vehicle_photo"),
     path("vehicles/<int:pk>/log/", VehicleLogListView.as_view(), name="vehiclelog_list"),
     path("vehicles/trip/<str:token>/", TripView.as_view(), name="trip"),
+    path("map/", MapView.as_view(), name="map"),
+    path("map/positions/", MapPositionsView.as_view(), name="map_positions"),
+    path("map/settings/", MapSettingsView.as_view(), name="map_settings"),
     path("vehicles/settings/", VehicleSettingsView.as_view(), name="settings"),
     path("vehicles/booking-types/", BookingTypeListView.as_view(), name="bookingtype_list"),
     path(

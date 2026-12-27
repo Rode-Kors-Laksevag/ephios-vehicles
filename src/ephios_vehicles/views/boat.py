@@ -1,6 +1,5 @@
 from datetime import UTC, datetime
 from functools import cached_property
-from urllib.parse import urlsplit
 
 from csp.decorators import csp_update
 from django.contrib import messages
@@ -13,16 +12,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import TemplateView, View
-from dynamic_preferences.exceptions import NotFoundInRegistry
-from dynamic_preferences.registries import global_preferences_registry
 
-from ephios.core.plugins import is_receiver_path_enabled
 from ephios.extra.mixins import CustomPermissionRequiredMixin
-from ephios_vehicles.dynamic_preferences_registry import (
-    DEFAULT_MAP_LATITUDE,
-    DEFAULT_MAP_LONGITUDE,
-    DEFAULT_MAP_TILES_URL,
-)
 from ephios_vehicles.forms import CrewSlotForm, VehicleLogForm
 from ephios_vehicles.models import (
     SEATS,
@@ -38,6 +29,7 @@ from ephios_vehicles.models import (
     qualified_for,
     usable_boats,
 )
+from ephios_vehicles.views.map import map_default_center, map_sea_tile_url, map_tile_origin
 
 OTHER = VehicleLogForm.OTHER
 
@@ -68,34 +60,22 @@ class BoatActionView(BoatPermissionMixin, View):
     http_method_names = ["post"]
 
 
-def _map_preference(name, default):
-    """Read a shared preference from optional ephios-map when enabled, else fall back."""
-    if not is_receiver_path_enabled("ephios_map"):
-        return default
-    try:
-        value = global_preferences_registry.manager().get(f"map__{name}", no_cache=True)
-    except (KeyError, NotFoundInRegistry):
-        return default
-    return default if value in (None, "") else value
-
-
 class BoatMapMixin(BoatPermissionMixin):
     def _map_tiles_url(self):
-        return _map_preference("sea_tile_url", DEFAULT_MAP_TILES_URL)
+        return map_sea_tile_url()
 
     def dispatch(self, request, *args, **kwargs):
-        parsed = urlsplit(self._map_tiles_url())
-        netloc = parsed.netloc.replace("{s}", "*")
-        origin = f"{parsed.scheme}://{netloc}" if parsed.scheme and netloc else ""
+        origin = map_tile_origin(self._map_tiles_url())
         handler = super().dispatch
         if origin:
             handler = csp_update({"img-src": [origin]})(handler)
         return handler(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
+        default_lat, default_lon = map_default_center()
         return super().get_context_data(
-            default_lat=float(_map_preference("default_latitude", DEFAULT_MAP_LATITUDE)),
-            default_lon=float(_map_preference("default_longitude", DEFAULT_MAP_LONGITUDE)),
+            default_lat=default_lat,
+            default_lon=default_lon,
             tiles_url=self._map_tiles_url(),
             **kwargs,
         )
