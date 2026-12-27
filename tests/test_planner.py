@@ -80,28 +80,48 @@ class PlannerTests(BoatModeTestCase):
             self.assertEqual(self.client.get(reverse("vehicles:boat_ships"), box).status_code, 204)
         post.assert_not_called()
 
-    def test_map_settings_are_configurable_in_stock_settings_ui(self):
+    def test_vehicle_settings_omit_map_fields_and_planner_reads_shared_map_preferences(self):
         url = reverse("vehicles:settings")
         self.assertEqual(self.client.get(url).status_code, 403)
         self.user.is_staff = True
         self.user.save()
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, "vehicles__map_tiles_url")
-        custom_tiles = "https://tiles.example.test/{z}/{x}/{y}.png"
+        self.assertNotContains(page, "map_tiles_url")
+        self.assertNotContains(page, "map_default_latitude")
+        self.assertContains(page, "custom_services__inspection_api_key")
         response = self.client.post(
             url,
             {
-                "vehicles__map_default_latitude": "60.39",
-                "vehicles__map_default_longitude": "5.32",
-                "vehicles__map_tiles_url": custom_tiles,
                 "custom_services__inspection_api_key": "",
                 "custom_services__barentswatch_client_id": "",
                 "custom_services__barentswatch_client_secret": "",
             },
         )
         self.assertRedirects(response, url)
-        planner = self.client.get(self.url("boat_planner"))
+
+        custom_tiles = "https://tiles.example.test/{z}/{x}/{y}.png"
+        fake_prefs = {
+            "map__default_latitude": 60.39,
+            "map__default_longitude": 5.32,
+            "map__sea_tile_url": custom_tiles,
+        }
+        from dynamic_preferences.registries import global_preferences_registry
+
+        manager_cls = type(global_preferences_registry.manager())
+        orig_get = manager_cls.get
+        with (
+            mock.patch("ephios_vehicles.views.boat.is_receiver_path_enabled", return_value=True),
+            mock.patch.object(
+                manager_cls,
+                "get",
+                side_effect=lambda self_mgr, key, *args, **kwargs: (
+                    fake_prefs[key] if key in fake_prefs else orig_get(self_mgr, key, *args, **kwargs)
+                ),
+                autospec=True,
+            ),
+        ):
+            planner = self.client.get(self.url("boat_planner"))
         self.assertEqual(planner.context["default_lat"], 60.39)
         self.assertEqual(planner.context["default_lon"], 5.32)
         self.assertEqual(planner.context["tiles_url"], custom_tiles)

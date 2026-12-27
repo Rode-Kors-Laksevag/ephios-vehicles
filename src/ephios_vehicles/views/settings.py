@@ -15,9 +15,6 @@ class VehicleSettingsView(StaffRequiredMixin, SuccessMessageMixin, FormView):
     def get_form_class(self):
         return global_preference_form_builder(
             preferences=[
-                ("map_default_latitude", "vehicles"),
-                ("map_default_longitude", "vehicles"),
-                ("map_tiles_url", "vehicles"),
                 ("inspection_api_key", "custom_services"),
                 ("barentswatch_client_id", "custom_services"),
                 ("barentswatch_client_secret", "custom_services"),
