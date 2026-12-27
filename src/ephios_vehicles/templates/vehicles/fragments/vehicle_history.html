@@ -1,0 +1,18 @@
+{% load i18n signal_extras %}
+{% translate "Upcoming bookings" as upcoming %}
+{% translate "Nothing planned." as nothing_planned %}
+{% translate "Maintenance history" as maintenance %}
+{% translate "No maintenance recorded yet." as nothing_recorded %}
+{# The maintenance a plugin has recorded stands in for the maintenance bookings that are over. #}
+{% collect_insert_html_signal "vehicle_maintenance_history" vehicle=vehicle as recorded_history %}
+<div class="table-responsive">
+    <table class="table table-striped">
+        {% include "vehicles/fragments/booking_table.html" with heading=upcoming rows=entries nothing_here=nothing_planned %}
+        {% if not recorded_history %}
+            {% include "vehicles/fragments/booking_table.html" with heading=maintenance rows=maintenance_history nothing_here=nothing_recorded spaced=True %}
+        {% endif %}
+    </table>
+</div>
+{% if recorded_history %}<div class="row"><div class="col-12 mb-3">{{ recorded_history }}</div></div>{% endif %}
+
+{% include "vehicles/fragments/trip_qr.html" %}

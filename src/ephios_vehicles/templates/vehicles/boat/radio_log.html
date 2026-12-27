@@ -1,0 +1,70 @@
+{% extends "vehicles/boat/base.html" %}
+{% load i18n %}
+{% load tz %}
+
+{% block title %}{% translate "Radiodagbok" %} – {{ boat.name }}{% endblock %}
+
+{% block messages %}
+    {% for __, errors in form.errors.items %}
+        {% for error in errors %}
+            <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endfor %}
+    {% endfor %}
+{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>{% translate "Radiodagbok" %}</h1>
+    </div>
+    <form method="post" data-complete="any">
+        {% csrf_token %}
+        {{ form.routine }}
+        {% for page in pages %}
+            <section class="mb-4">
+                <div class="table-responsive">
+                    <table class="table table-bordered bm-rlog" aria-label="{% translate "Radiodagbok" %}">
+                        <thead>
+                            <tr>
+                                <th colspan="3" class="small fw-normal">Måned-År/<i>Month-Year</i> <span class="fw-bold ms-1">{{ page.month|date:"F Y" }}</span></th>
+                                <th rowspan="2" class="small fw-normal">Frekv./kanal/sat.<br><i>Freq./ch./sat.</i></th>
+                                <th rowspan="2" class="small fw-normal">Anmerkninger/<i>Remarks</i><div class="small">Ref. No 4, c), d), e), f), og/<i>and</i> g) i instruks for føring av dagboken/<i>in the instructions for keeping the radio log.</i></div></th>
+                            </tr>
+                            <tr>
+                                <th class="small fw-normal">Dato tid UTC<br><i>Date/time UTC</i></th>
+                                <th class="small fw-normal">St. som kaller<br><i>Station calling</i></th>
+                                <th class="small fw-normal">St. som kalles på<br><i>Station called</i></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for line in page.lines %}
+                                <tr>
+                                    <td class="bm-tabular">{{ line.recorded_at|utc|date:"d.m H:i" }}</td>
+                                    <td>{{ line.station_calling }}</td>
+                                    <td>{{ line.station_called }}</td>
+                                    <td>{{ line.frequency }}</td>
+                                    <td class="bm-rr">{{ line.text|linebreaksbr }}</td>
+                                </tr>
+                            {% endfor %}
+                            {% if page.current %}
+                                <tr id="new-line">
+                                    <td class="bm-tabular text-body-secondary">{{ now|utc|date:"d.m H:i" }}</td>
+                                    <td>{{ form.station_calling }}</td>
+                                    <td>{{ form.station_called }}</td>
+                                    <td>{{ form.frequency }}</td>
+                                    <td class="bm-rr">{{ form.text }}</td>
+                                </tr>
+                            {% endif %}
+                            <tr>
+                                <td colspan="2">Forevist skipsføreren<br><i>Presented to the master</i></td>
+                                <td colspan="2">Dato/<i>Date</i><br>N/A</td>
+                                <td>Skipsfører/<i>Master</i><br>N/A</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary float-end">{% translate "Lagre" %}</button>
+        <a role="button" class="btn btn-secondary mt-1" href="{% url "vehicles:boat" boat.pk %}">{% translate "Tilbake" %}</a>
+    </form>
+{% endblock %}

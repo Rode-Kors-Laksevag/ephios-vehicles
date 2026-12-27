@@ -1,0 +1,7 @@
+{% extends "vehicles/confirm_delete.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Delete booking" %}{% endblock %}
+{% block heading %}{% translate "Delete booking" %}{% endblock %}
+{% block question %}{% blocktranslate trimmed with title=booking.title %}Are you sure you want to delete the booking {{ title }}?{% endblocktranslate %}{% endblock %}
+{% block back %}{% url "vehicles:vehicle_list" %}{% endblock %}

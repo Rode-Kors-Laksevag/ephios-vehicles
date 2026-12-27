@@ -1,0 +1,43 @@
+{% extends "vehicles/boat/base.html" %}
+{% load i18n l10n static %}
+
+{% block title %}{% translate "Oppdragsplanlegger" %} – {{ boat.name }}{% endblock %}
+
+{% block css %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static "vehicles/leaflet/leaflet.css" %}">
+{% endblock %}
+
+{% block content %}
+    <div class="card op-plan">
+        <div class="card-header d-flex flex-wrap gap-2">
+            <div class="btn-group flex-fill" role="group">
+                {% for speed in view.speeds %}
+                    <input class="btn-check" type="radio" name="op-speed" id="op-speed-{{ speed }}" value="{{ speed }}"{% if speed == 30 %} checked{% endif %}>
+                    <label class="btn btn-outline-primary" for="op-speed-{{ speed }}">{{ speed }} kn</label>
+                {% endfor %}
+            </div>
+            <div class="btn-group flex-fill" role="group">
+                {% for minutes in view.rings %}
+                    <input class="btn-check" type="radio" name="op-ring" id="op-ring-{{ minutes }}" value="{{ minutes }}"{% if minutes == 15 %} checked{% endif %}>
+                    <label class="btn btn-outline-primary" for="op-ring-{{ minutes }}">{% if minutes %}{{ minutes }} min{% else %}{% translate "Av" %}{% endif %}</label>
+                {% endfor %}
+            </div>
+        </div>
+        <div id="op-map" class="flex-grow-1" data-boat="{{ boat.pk }}" data-lat="{{ position.latitude|unlocalize }}" data-lon="{{ position.longitude|unlocalize }}" data-default-lat="{{ default_lat|unlocalize }}" data-default-lon="{{ default_lon|unlocalize }}" data-tiles-url="{{ tiles_url }}" data-ships-url="{% url "vehicles:boat_ships" %}" data-mmsi="{{ boat.sender }}" data-vessels-url="{% static "vehicles/nais/" %}" data-course-label="{% translate "Kurs" %}" data-speed-label="{% translate "Fart" %}"></div>
+        <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+            <div><div class="small text-body-secondary">{% translate "Rutelengde" %}</div><div class="fs-5 fw-semibold" id="op-distance">–</div></div>
+            <div class="ms-3"><div class="small text-body-secondary">{% translate "Seilingstid" %}</div><div class="fs-5 fw-semibold" id="op-duration">–</div></div>
+            <div class="ms-3 me-auto"><div class="small text-body-secondary">{% translate "Est. ankomst" %}</div><div class="fs-5 fw-semibold" id="op-eta">–</div></div>
+            <div class="d-flex flex-shrink-0 gap-2 ms-auto">
+                <button type="button" class="btn btn-outline-danger text-nowrap me-4 op-editing" id="op-clear" aria-label="{% translate "Fjern ruten" %}"><i class="fas fa-trash-alt"></i></button>
+                <button type="button" class="btn btn-secondary text-nowrap op-editing" id="op-undo"><i class="fas fa-undo me-1"></i>{% translate "Angre" %}</button>
+                <button type="button" class="btn btn-primary text-nowrap op-editing" id="op-done"><i class="fas fa-check me-1"></i>{% translate "Ferdig" %}</button>
+                <button type="button" class="btn btn-secondary text-nowrap op-locked" id="op-edit"><i class="fas fa-pen me-1"></i>{% translate "Rediger rute" %}</button>
+            </div>
+        </div>
+    </div>
+    <script src="{% static "vehicles/leaflet/leaflet.js" %}" defer></script>
+    <script src="{% static "vehicles/leaflet/leaflet.textpath.js" %}" defer></script>
+    <script type="module" src="{% static 'vehicles/planner.js' %}?v=7"></script>
+{% endblock %}

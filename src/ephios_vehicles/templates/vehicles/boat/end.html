@@ -1,0 +1,50 @@
+{% extends "vehicles/boat/base.html" %}
+{% load i18n %}
+{% load vehicles_extras %}
+
+{% block title %}{% translate "Avslutt oppdrag" %} – {{ boat.name }}{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>{% translate "Avslutt oppdrag" %}</h1>
+    </div>
+    <form method="post" action="{% url "vehicles:boat_end" boat.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="stopped_at" value="{{ stopped_at|date:"U" }}">
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>{% translate "Oppdrag" %}</th>
+                        <th>{% translate "Startet" %}</th>
+                        <th>{% translate "Stoppet" %}</th>
+                        <th>{% translate "Varighet" %}</th>
+                        <th>{% translate "Motortid" %}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>{{ running.purpose }}</td>
+                        <td class="bm-tabular">{{ running.opened_at|time:"H:i" }}</td>
+                        <td class="bm-tabular">{{ stopped_at|time:"H:i" }}</td>
+                        <td class="bm-tabular">{{ duration|hms }}</td>
+                        <td class="bm-tabular">{{ engine_time|hms }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        {% include "vehicles/boat/crew_table.html" %}
+        <div class="row">
+            <div class="col-12 col-md-6 mb-3">
+                <label class="form-label" for="bm-end-hours">{% translate "Motortimer" %}<span class="asteriskField">*</span></label>
+                <input class="form-control bm-tabular" id="bm-end-hours" type="number" name="mileage" min="0" required inputmode="numeric" autocomplete="off" placeholder="{{ boat.mileage|default_if_none:"" }}">
+            </div>
+            <div class="col-12 col-md-6 mb-3">
+                <label class="form-label" for="bm-end-fuel">{% translate "Drivstoff (%)" %}<span class="asteriskField">*</span></label>
+                <input class="form-control bm-tabular" id="bm-end-fuel" type="number" name="fuel" min="0" max="100" required inputmode="numeric" autocomplete="off" placeholder="{{ boat.fuel|default_if_none:"" }}">
+            </div>
+        </div>
+        <a role="button" class="btn btn-secondary" href="{% url "vehicles:boat" boat.pk %}">{% translate "Tilbake" %}</a>
+        <button type="submit" class="btn btn-danger">{% translate "Avslutt" %}</button>
+    </form>
+{% endblock %}

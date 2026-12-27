@@ -1,0 +1,20 @@
+{% load i18n %}
+<tbody>
+    <tr><th colspan="4" scope="colgroup" class="h4 border-bottom-0 shadow-none{% if spaced %} pt-4{% endif %}">{{ heading }}</th></tr>
+    <tr>
+        <th scope="col">{% translate "Date" %}</th>
+        <th scope="col">{% translate "Type" %}</th>
+        <th scope="col">{% translate "Title" %}</th>
+        <th scope="col">{% translate "Responsible" %}</th>
+    </tr>
+    {% for occurrence in rows %}
+        <tr>
+            <td>{{ occurrence.start|date:"SHORT_DATETIME_FORMAT" }}</td>
+            <td>{{ occurrence.event.get_type_display }}</td>
+            <td class="break-word"><a href="{{ occurrence.event.get_absolute_url }}">{{ occurrence.title }}</a></td>
+            <td>{{ occurrence.event.booked_by.get_full_name|default:"-" }}</td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="4">{{ nothing_here }}</td></tr>
+    {% endfor %}
+</tbody>

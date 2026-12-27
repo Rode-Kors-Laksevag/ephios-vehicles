@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load static %}
+
+{% block css %}
+    <link type="text/css" rel="stylesheet" href="{% static "vehicles/boat.css" %}?v=17">
+{% endblock %}
+
+{% block main_nav %}
+    <div class="d-flex align-items-center gap-2 ms-auto bm-nav">
+        <ul class="navbar-nav flex-row gap-1">
+            <li class="nav-item {% if request.resolver_match.url_name == "boat" %}active{% endif %}"><a class="nav-link px-2" href="{% url "vehicles:boat" boat.pk %}" aria-label="{% translate "Båtmodus" %}"><i class="fas fa-ship" aria-hidden="true"></i></a></li>
+            <li class="nav-item {% if request.resolver_match.url_name == "boat_planner" %}active{% endif %}"><a class="nav-link px-2" href="{% url "vehicles:boat_planner" boat.pk %}" aria-label="{% translate "Oppdragsplanlegger" %}"><i class="fas fa-map" aria-hidden="true"></i></a></li>
+            {% if request.user.is_staff %}<li class="nav-item {% if request.resolver_match.url_name == "boat_opendrift" %}active{% endif %}"><a class="nav-link px-2" href="{% url "vehicles:boat_opendrift" boat.pk %}" aria-label="OpenDrift"><i class="fas fa-water" aria-hidden="true"></i></a></li>{% endif %}
+        </ul>
+        <a class="btn btn-sm btn-secondary text-nowrap" href="{% url "vehicles:vehicle_list" %}" data-bm-confirm="{% translate "Er du sikker på at du vil avslutte båtmodus?" %}" aria-label="{% translate "Avslutt båtmodus" %}"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span class="d-none d-sm-inline">{% translate "Avslutt båtmodus" %}</span></a>
+    </div>
+{% endblock %}
+
+{% block javascript %}
+    <script src="{% static "vehicles/boat.js" %}?v=3" defer></script>
+{% endblock %}

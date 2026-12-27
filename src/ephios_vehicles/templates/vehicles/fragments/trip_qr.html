@@ -1,0 +1,7 @@
+{% load i18n vehicles_extras %}
+{% if trip_url %}
+    <details class="mb-3">
+        <summary>{% translate "QR-kode – Registrer kjøring" %}</summary>
+        <img src="{% qr_png_data_uri trip_url %}" alt="{% translate "QR-kode – Registrer kjøring" %}" class="img-fluid mt-2">
+    </details>
+{% endif %}

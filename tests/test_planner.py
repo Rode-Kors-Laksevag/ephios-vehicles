@@ -1,0 +1,81 @@
+from datetime import timedelta
+from unittest import mock
+
+from django.urls import reverse
+from django.utils import timezone
+
+from ephios.core.models import QualificationGrant
+from ephios_vehicles.models import CrewRole
+from tests.test_boat_mode import PERMISSIONS, BoatModeTestCase
+from tests.test_positions import ais_feed
+
+SHIP = b'data: {"type":"Feature","properties":{"mmsi":257000000}}'
+
+
+class PlannerTests(BoatModeTestCase):
+    def test_every_boat_crew_role_opens_the_planner_without_opendrift(self):
+        box = {"bbox": "5,60,6,61"}
+        for role in CrewRole:
+            with self.subTest(role=role):
+                crew = self.member(f"{role.value}@example.test", str(role.label), *PERMISSIONS)
+                self.qualify(crew, role)
+                self.client.force_login(crew)
+                boat_page = self.client.get(self.url("boat"))
+                self.assertContains(boat_page, self.url("boat_planner"))
+                self.assertNotContains(boat_page, self.url("boat_opendrift"))
+                page = self.client.get(self.url("boat_planner"))
+                self.assertContains(page, "Oppdragsplanlegger")
+                self.assertContains(page, 'id="op-map"')
+                self.assertIn("https://cache.kartverket.no", page["Content-Security-Policy"])
+                self.assertNotContains(page, "opendrift-form")
+                with mock.patch("ephios_vehicles.models.requests.post"):
+                    self.assertEqual(
+                        self.client.get(reverse("vehicles:boat_ships"), box).status_code, 204
+                    )
+                self.assertEqual(self.client.get(self.url("boat_opendrift")).status_code, 403)
+                self.assertEqual(
+                    self.client.get(
+                        reverse("vehicles:boat_opendrift_result", args=["abc"])
+                    ).status_code,
+                    403,
+                )
+
+    def test_planner_and_ships_require_boat_mode_access(self):
+        box = {"bbox": "5,60,6,61"}
+        self.client.force_login(self.ingrid)
+        self.assertEqual(self.client.get(self.url("boat_planner")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("vehicles:boat_ships"), box).status_code, 403)
+        ola = self.member("ola@example.test", "Ola", *PERMISSIONS)
+        self.client.force_login(ola)
+        self.assertEqual(self.client.get(self.url("boat_planner")).status_code, 404)
+        self.assertEqual(self.client.get(reverse("vehicles:boat_ships"), box).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url("boat_planner")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("vehicles:boat_ships"), box).status_code, 302)
+
+    def test_an_expired_grant_still_allows_the_planner_during_a_running_boat_drive(self):
+        self.start(self.kurs.pk)
+        QualificationGrant.objects.filter(user=self.user).update(
+            expires=timezone.now() - timedelta(minutes=1)
+        )
+        self.assertEqual(self.client.get(self.url("boat_planner")).status_code, 200)
+        with mock.patch("ephios_vehicles.models.requests.post"):
+            self.assertEqual(
+                self.client.get(reverse("vehicles:boat_ships"), {"bbox": "5,60,6,61"}).status_code,
+                204,
+            )
+
+    def test_the_map_streams_the_ships_barentswatch_reports_in_its_box(self):
+        box = {"bbox": "5,60,6,61"}
+        with ais_feed(), mock.patch("ephios_vehicles.models.requests.post") as post:
+            post.return_value.json.return_value = {"access_token": "token"}
+            post.return_value.iter_content.return_value = [SHIP + b"\n\n"]
+            stream = self.client.get(reverse("vehicles:boat_ships"), box)
+            self.assertEqual(b"".join(stream.streaming_content), SHIP + b"\n\n")
+        self.assertEqual(post.call_args.kwargs["json"]["geometry"]["coordinates"][0][2], [6, 61])
+
+    def test_without_a_barentswatch_client_the_map_asks_for_no_ships(self):
+        box = {"bbox": "5,60,6,61"}
+        with mock.patch("ephios_vehicles.models.requests.post") as post:
+            self.assertEqual(self.client.get(reverse("vehicles:boat_ships"), box).status_code, 204)
+        post.assert_not_called()

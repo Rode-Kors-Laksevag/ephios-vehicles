@@ -1,0 +1,45 @@
+{% extends "vehicles/vehicle_detail.html" %}
+{% load i18n %}
+
+{% block card_actions %}
+    <li class="nav-item ms-auto align-self-center mb-1">
+        <button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="collapse"
+                data-bs-target="#filter-collapse" aria-expanded="false" aria-controls="filter-collapse">
+            {% translate "Filter" %}
+        </button>
+    </li>
+{% endblock %}
+
+{% block vehicle_content %}
+    {% include "vehicles/fragments/log_filter.html" with primary=filter_form.driver multi=filter_form.purpose form_class="mt-3" %}
+
+    <ul class="list-group list-group-flush">
+        {% for entry in entries %}
+            <li class="list-group-item">
+                <div class="mb-1">
+                    <span class="pe-3">
+                        <span class="far fa-calendar" aria-hidden="true"></span>
+                        {{ entry.recorded_at|date:"SHORT_DATETIME_FORMAT" }}
+                    </span>
+                    {% if entry.driver_display %}
+                        <span class="fas fa-user fa-fw" aria-hidden="true"></span>
+                        {{ entry.driver_display }}
+                    {% endif %}
+                </div>
+                <ul>
+                    {% if entry.purpose_display %}
+                        <li>{% translate "Purpose" %}: {{ entry.purpose_display }}</li>
+                    {% endif %}
+                    <li>{{ entry.vehicle.meter_label }}: {{ entry.mileage }} {{ entry.vehicle.mileage_unit }}</li>
+                    {% if entry.fuel is not None %}
+                        <li>{% translate "Fuel (%)" %}: {{ entry.fuel }}</li>
+                    {% endif %}
+                </ul>
+            </li>
+        {% empty %}
+            <div class="mb-3"><h5 class="mt-5 text-center">{% translate "Nothing registered yet." %}</h5></div>
+        {% endfor %}
+    </ul>
+
+    {% include "core/pagination.html" %}
+{% endblock %}

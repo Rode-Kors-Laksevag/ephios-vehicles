@@ -1,0 +1,7 @@
+{% if items %}
+    <div id="shift-vehicles-{{ shift.pk }}">
+        {% for item in items %}
+            <span class="badge bg-light text-dark"><i class="fas fa-{{ item.vehicle.icon }}"></i> {{ item.vehicle }}</span>
+        {% endfor %}
+    </div>
+{% endif %}

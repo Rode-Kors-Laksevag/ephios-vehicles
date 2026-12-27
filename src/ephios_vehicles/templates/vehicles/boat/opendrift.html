@@ -1,0 +1,78 @@
+{% extends "vehicles/boat/base.html" %}
+{% load i18n l10n static crispy_forms_filters %}
+
+{% block title %}OpenDrift – {{ boat.name }}{% endblock %}
+
+{% block css %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static "vehicles/leaflet/leaflet.css" %}">
+{% endblock %}
+
+{% block content %}
+    {% if not opendrift_available %}
+        <div class="alert alert-warning" role="alert">
+            {{ opendrift_unavailable_message }}
+        </div>
+    {% endif %}
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div id="opendrift-status" class="fw-semibold" role="status"></div>
+            <div class="ratio ratio-4x3 mb-3"><div id="opendrift-map" class="rounded border" data-default-lat="{{ default_lat|unlocalize }}" data-default-lon="{{ default_lon|unlocalize }}" data-tiles-url="{{ tiles_url }}"></div></div>
+            <img id="opendrift-animation" class="img-fluid rounded border" alt="OpenDrift animation" hidden>
+            <img id="opendrift-plot" class="img-fluid rounded border mt-3" alt="OpenDrift plot" hidden>
+        </div>
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-body">
+                    <form id="opendrift-form" method="post" data-error="{% translate 'Unable to complete this action.' %}" data-running="{% translate 'Simulerer …' %}">
+                        {% csrf_token %}
+                        <div class="row g-2 mb-3">
+                            {% for value, label in form.fields.object_type.choices %}
+                                <div class="col-6">
+                                    <input class="btn-check" type="radio" name="object_type" id="op-object-{{ forloop.counter }}" value="{{ value }}"{% if value == form.object_type.value %} checked{% endif %}>
+                                    <label class="btn btn-outline-primary w-100" for="op-object-{{ forloop.counter }}">{{ label }}</label>
+                                </div>
+                            {% endfor %}
+                        </div>
+                        <input class="form-control mb-3" id="op-lkp" placeholder="{% translate "Sist kjente posisjon" %}" aria-label="{% translate "Sist kjente posisjon" %}">
+                        {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+                        {{ form.radius|as_crispy_field }}
+                        {{ form.time|as_crispy_field }}
+                        {{ form.hours|as_crispy_field }}
+                        <div class="form-label">{{ form.direction.label }}</div>
+                        <div class="btn-group w-100 mb-3" role="group" aria-label="{{ form.direction.label }}">
+                            {% for value, label in form.fields.direction.choices %}
+                                <input class="btn-check" type="radio" name="direction" id="op-{{ value }}" value="{{ value }}"{% if forloop.first %} checked{% endif %}>
+                                <label class="btn btn-outline-primary" for="op-{{ value }}">{{ label }}</label>
+                            {% endfor %}
+                        </div>
+                        <details class="mb-3">
+                            <summary class="fw-semibold">{% translate "Flere innstillinger" %}</summary>
+                            {% for field in form %}
+                                {% if field.name|slice:":4" == "end_" %}{{ field|as_crispy_field }}{% endif %}
+                            {% endfor %}
+                            {% if form.config %}
+                                <details class="mb-3">
+                                    <summary class="fw-semibold">{% translate "Configuration" %}</summary>
+                                    {% for section, fields in form.config %}
+                                        <div class="ps-3 mt-2 text-break">
+                                            <div class="fw-semibold">{{ section }}</div>
+                                            {% for field in fields %}{{ field|as_crispy_field }}{% endfor %}
+                                        </div>
+                                    {% endfor %}
+                                </details>
+                            {% endif %}
+                            <details class="mb-3">
+                                <summary class="fw-semibold">{% translate "Forcing" %}</summary>
+                                {{ form.forcing|as_crispy_field }}
+                            </details>
+                        </details>
+                        <button type="submit" class="btn btn-primary w-100"{% if not opendrift_available %} disabled{% endif %}>{% translate "Start simulering" %}</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="{% static "vehicles/leaflet/leaflet.js" %}" defer></script>
+    <script type="module" src="{% static 'vehicles/opendrift.js' %}?v=10"></script>
+{% endblock %}

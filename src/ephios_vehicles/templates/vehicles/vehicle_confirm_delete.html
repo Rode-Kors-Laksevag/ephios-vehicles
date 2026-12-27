@@ -1,0 +1,7 @@
+{% extends "vehicles/confirm_delete.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Delete vehicle" %}{% endblock %}
+{% block heading %}{% translate "Delete vehicle" %}{% endblock %}
+{% block question %}{% blocktranslate trimmed with name=vehicle.name %}Are you sure you want to delete the vehicle {{ name }}? Vehicles with bookings or recorded history cannot be deleted.{% endblocktranslate %}{% endblock %}
+{% block back %}{{ vehicle.get_absolute_url }}{% endblock %}

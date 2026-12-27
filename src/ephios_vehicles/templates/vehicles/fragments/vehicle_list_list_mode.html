@@ -1,0 +1,162 @@
+{% load i18n signal_extras %}
+
+<div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mt-0 mb-3">
+    {% for vehicle in vehicles %}
+        <div class="col">
+            <div class="card h-100">
+                <div class="ratio ratio-4x3 bg-body-secondary rounded-top overflow-hidden">
+                    {% if vehicle.photo_url %}
+                        <img class="object-fit-cover" src="{{ vehicle.photo_url }}" alt="{{ vehicle.name }}">
+                    {% else %}
+                        <div class="d-flex align-items-center justify-content-center text-body-tertiary fs-1">
+                            <span class="fas fa-{{ vehicle.icon }}"></span>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="card-body d-flex flex-column">
+                    <div class="mb-3">
+                        <h5 class="card-title fw-bold mb-0">{% if perms.vehicles.change_vehicle and not sar_mode %}<a class="link-body-emphasis text-decoration-none" href="{% url "vehicles:vehicle_detail" vehicle.pk %}">{{ vehicle.name }}</a>{% else %}{{ vehicle.name }}{% endif %}</h5>
+                        <span class="text-body-secondary">{{ vehicle.model|default:vehicle.get_type_display }}</span>
+                    </div>
+                    <ul class="list-unstyled mb-3">
+                        <li class="mb-2">
+                            <span class="fas fa-fw fa-{{ vehicle.meter_icon }} me-2"></span>
+                            {% if vehicle.mileage is not None %}{{ vehicle.mileage }} {{ vehicle.mileage_unit }}{% else %}-{% endif %}
+                        </li>
+                        <li class="mb-2">
+                            <span class="fas fa-fw fa-gas-pump me-2"></span>
+                            {% if vehicle.fuel is not None %}{{ vehicle.fuel }} % {% translate "fuel" %}{% else %}-{% endif %}
+                        </li>
+                        <li class="d-flex mb-2">
+                            <span class="fas fa-fw fa-calendar-alt me-2 mt-1"></span>
+                            <div>
+                                {% translate "Next booking" %}
+                                <div class="text-body-secondary">{{ vehicle.next_booking.start|date:"SHORT_DATE_FORMAT"|default:"-" }}</div>
+                            </div>
+                        </li>
+                        <li class="d-flex">
+                            <span class="fas fa-fw fa-wrench me-2 mt-1"></span>
+                            <div>
+                                {% translate "Next maintenance" %}
+                                <div class="text-body-secondary">{{ vehicle.next_maintenance|date:"SHORT_DATE_FORMAT"|default:"-" }}</div>
+                            </div>
+                        </li>
+                    </ul>
+                    <div class="mt-auto d-flex flex-column gap-3">
+                        {% with occurrence=vehicle.current %}
+                            {% if occurrence and not occurrence.event.is_vehicle_inspection %}
+                                <a class="alert {{ occurrence.event.color_class }} booking-type-alert d-block text-decoration-none py-2 px-3 mb-0"
+                                   href="{{ occurrence.event.get_absolute_url }}">
+                                    <div class="fw-bold">
+                                        {% if occurrence.event.type_id == default_booking_type_id or not occurrence.event.type_id %}
+                                            <span class="fas fa-user-clock me-1"></span> {% translate "In use now" %}
+                                        {% else %}
+                                            <span class="fas fa-{% if occurrence.event.makes_unavailable and not occurrence.event.is_maintenance %}ban{% elif occurrence.event.is_maintenance %}wrench{% else %}calendar-alt{% endif %} me-1"></span>
+                                            {{ occurrence.event.get_type_display }}
+                                        {% endif %}
+                                    </div>
+                                    <div>{{ occurrence.start|date:"SHORT_DATE_FORMAT" }} {{ occurrence.start|time }} – {% if occurrence.start.date != occurrence.end.date %}{{ occurrence.end|date:"SHORT_DATE_FORMAT" }} {% endif %}{{ occurrence.end|time }}</div>
+                                    <div>{{ occurrence.title }}</div>
+                                </a>
+                            {% endif %}
+                        {% endwith %}
+                        {% if vehicle.open_mission %}
+                            <div class="alert alert-primary d-block py-2 px-3 mb-0">
+                                <div class="fw-bold"><span class="fas fa-road me-1"></span> {% translate "Driving now" %}{% if vehicle.open_mission.drive_type_id or vehicle.open_mission.purpose %}: {{ vehicle.open_mission.title }}{% endif %}</div>
+                                <div>{% translate "Driver" %}: {{ vehicle.open_mission.current_driver.get_full_name|default:"-" }}</div>
+                                {% if vehicle.can_switch_driver and not vehicle.drive_mine %}
+                                    <form method="post" action="{% url "vehicles:booking_switch_driver" vehicle.open_mission.pk %}">
+                                        {% csrf_token %}
+                                        <button class="btn btn-sm btn-outline-primary mt-2">{% translate "Take over as driver" %}</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                        {% if vehicle.can_open_boat and perms.vehicles.add_vehicle_log %}
+                            <a class="btn btn-primary w-100" href="{% url "vehicles:boat" vehicle.pk %}">{% translate "Open boat mode" %}</a>
+                        {% elif vehicle.drive_mine %}
+                            {# The readings are asked for on the card, by the form that ends the drive. #}
+                            <form method="post" action="{% url "vehicles:drive_end" %}">
+                                {% csrf_token %}
+                                {% if perms.vehicles.add_vehicle_log and vehicle.manual_readings %}
+                                    <div class="fw-bold small mb-1">{% translate "After driving" %}</div>
+                                    <label class="form-label small mb-1" for="end-mileage-{{ vehicle.pk }}">{{ vehicle.meter_label }}</label>
+                                    <input class="form-control mb-2" id="end-mileage-{{ vehicle.pk }}" type="number" name="mileage" required>
+                                    <label class="form-label small mb-1" for="end-fuel-{{ vehicle.pk }}">{% translate "Fuel (%)" %}</label>
+                                    <input class="form-control mb-2" id="end-fuel-{{ vehicle.pk }}" type="number" name="fuel" required min="0" max="100">
+                                {% endif %}
+                                <button class="btn btn-danger w-100">{% translate "End driving" %}</button>
+                            </form>
+                        {% elif not drive and vehicle.can_start_drive %}
+                            {# Only the drive type is asked for: the readings are taken once, when driving ends. #}
+                            <form method="post" action="{% url "vehicles:drive_start" %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="vehicle" value="{{ vehicle.pk }}">
+                                {% if sar_mode and sar_type %}
+                                    <input type="hidden" name="purpose" value="{{ sar_type.pk }}">
+                                {% endif %}
+                                <select class="form-select mb-2" name="purpose" required aria-label="{% translate "Drive type" %}"{% if sar_mode and sar_type %} hidden disabled{% endif %}>
+                                    <option value="">---------</option>
+                                    {% for drive_type in drive_types %}<option value="{{ drive_type.pk }}"{% if sar_mode and sar_type and drive_type.pk == sar_type.pk %} selected{% endif %}>{{ drive_type.name }}</option>{% endfor %}
+                                    <option value="other">{% translate "Other" %}</option>
+                                </select>
+                                <input class="form-control mb-2" name="comment" maxlength="100" hidden disabled
+                                       aria-label="{% translate "Reason" %}" placeholder="{% translate "Reason" %}">
+                                <button class="btn btn-primary w-100">{% translate "Start Driving" %}</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+    {# A private car is nobody's to book, so it is a card only while a drive is being run. #}
+    {% if sar_mode or perms.vehicles.add_vehicle_log %}
+        <div class="col">
+            <div class="card h-100">
+                <div class="ratio ratio-4x3 bg-body-secondary rounded-top overflow-hidden">
+                    <div class="d-flex align-items-center justify-content-center text-body-tertiary fs-1">
+                        <span class="fas fa-car-side"></span>
+                    </div>
+                </div>
+                <div class="card-body d-flex flex-column">
+                    <div class="mb-3">
+                        <h5 class="card-title fw-bold mb-0">{% translate "Private car" %}</h5>
+                    </div>
+                    <div class="mt-auto">
+                        {% if drive and not drive.vehicle_id %}
+                            <form method="post" action="{% url "vehicles:drive_end" %}">
+                                {% csrf_token %}
+                                <button class="btn btn-danger w-100">{% translate "End driving" %}</button>
+                            </form>
+                        {% elif not drive %}
+                            <form method="post" action="{% url "vehicles:drive_start" %}">
+                                {% csrf_token %}
+                                {# A private car is the driver's own, so the drive says what is being driven. #}
+                                {% if sar_mode and sar_type %}<input type="hidden" name="purpose" value="{{ sar_type.pk }}">{% endif %}
+                                <input class="form-control mb-2" name="comment" required
+                                       aria-label="{% translate "What are you driving for?" %}"
+                                       placeholder="{% translate "What are you driving for?" %}">
+                                <button class="btn btn-primary w-100">{% translate "Start Driving" %}</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<div class="row g-3 mb-3{% if sar_mode %} d-none{% endif %}">
+    <div class="col-lg-6">
+        {% translate "Upcoming bookings" as bookings_heading %}
+        {% translate "No upcoming bookings." as no_bookings %}
+        {% include "vehicles/fragments/booking_list.html" with heading=bookings_heading icon="calendar" rows=bookings nothing_here=no_bookings %}
+    </div>
+    <div class="col-lg-6">
+        {% translate "Upcoming maintenance" as maintenance_heading %}
+        {% translate "No upcoming maintenance." as no_maintenance %}
+        {% collect_insert_html_signal "vehicle_work_orders" vehicles=vehicles as work_orders %}
+        {% include "vehicles/fragments/booking_list.html" with heading=maintenance_heading icon="wrench" nothing_here=no_maintenance extra=work_orders %}
+    </div>
+</div>

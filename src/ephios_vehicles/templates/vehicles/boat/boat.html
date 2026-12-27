@@ -1,0 +1,99 @@
+{% extends "vehicles/boat/base.html" %}
+{% load i18n %}
+{% load vehicles_extras %}
+
+{% block title %}{% translate "Båtmodus" %} – {{ boat.name }}{% endblock %}
+
+{% block content %}
+    <form class="d-flex flex-column flex-lg-row gap-2 mb-3 bm-find" method="post" action="{% url "vehicles:boat_find" boat.pk %}">
+        {% csrf_token %}
+        <button class="btn {% if controls %}btn-danger{% else %}btn-secondary{% endif %} btn-lg flex-lg-fill py-2 text-center"{% if not controls %} disabled{% endif %}>
+            <svg class="d-block mb-2 bm-find-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"></circle><path d="M8.4 8.4a5.1 5.1 0 0 0 0 7.2"></path><path d="M15.6 8.4a5.1 5.1 0 0 1 0 7.2"></path><path d="M5.3 5.3a9.5 9.5 0 0 0 0 13.4"></path><path d="M18.7 5.3a9.5 9.5 0 0 1 0 13.4"></path></svg>{% translate "Funn" %}
+        </button>
+    </form>
+    <div class="bm-main{% if running %} bm-running{% endif %}">
+        <section class="bm-section" aria-labelledby="bm-type-title">
+            <h1 class="h4 mb-0" id="bm-type-title">{% translate "Oppdragstype" %}</h1>
+            <form class="bm-types" role="group" aria-labelledby="bm-type-title" method="post" action="{% url "vehicles:boat_type" boat.pk %}">
+                {% csrf_token %}
+                {% for item in types %}
+                    <button class="btn py-3 {% if item.chosen %}btn-primary{% else %}btn-secondary{% endif %}" name="drive_type" value="{{ item.value }}" aria-pressed="{{ item.chosen|yesno:"true,false" }}"{% if running %} disabled{% endif %}><i class="fas fa-{{ item.icon }} d-block mb-1" aria-hidden="true"></i>{{ item.label }}</button>
+                {% endfor %}
+            </form>
+            {% if other_chosen %}
+                <input class="form-control" id="bm-other" type="text" aria-label="{% translate "Årsak" %}" name="other_purpose" form="start-form" maxlength="100" autocomplete="off" placeholder="{% translate "Årsak" %}" value="{{ other_purpose }}"{% if running %} disabled{% else %} required{% endif %}>
+            {% endif %}
+        </section>
+        <fieldset class="bm-section" aria-labelledby="bm-crew-title"{% if running and not controls %} disabled{% endif %}>
+            <div class="bm-crew-head">
+                <h2 class="h4 mb-0" id="bm-crew-title">{% translate "Mannskap" %}</h2>
+                <form method="post" action="{% url "vehicles:boat_crew" boat.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-secondary" name="add" value="{{ add_role.value }}"><span class="fa fa-plus"></span> {% translate "Legg til mannskap" %}</button>
+                </form>
+            </div>
+            <div class="bm-crew-grid">
+                {% for card in cards %}
+                    <form class="bm-slot{% if card.member %} bm-filled{% endif %}" method="post" action="{% url "vehicles:boat_crew" boat.pk %}" data-role="{{ card.role.value }}">
+                        {% csrf_token %}
+                        <input type="hidden" name="seat" value="{{ card.form.prefix }}">
+                        {{ card.form.role }}
+                        {% if card.member %}
+                            <input type="hidden" name="replace" value="{% if running %}{{ card.member.pk }}{% else %}{{ card.member.driver.pk }}{% endif %}">
+                            <button type="button" class="form-control text-start pe-5 bm-crew" aria-haspopup="listbox">
+                                <span class="d-block small text-body-secondary text-truncate">{{ card.role.label }}</span>
+                                <span class="d-block text-truncate">{{ card.member.driver.get_full_name }}</span>
+                            </button>
+                            {% if not running or controls %}
+                                <button class="btn-close bm-slot-clear" name="leave" value="{% if running %}{{ card.member.pk }}{% else %}{{ card.member.driver.pk }}{% endif %}" aria-label="{% if running %}{% translate "Gikk i land" %}{% else %}{% translate "Fjern fra mannskapet" %}{% endif %}"></button>
+                            {% endif %}
+                        {% endif %}
+                        <div class="bm-slot-select">{{ card.form.user }}</div>
+                    </form>
+                {% endfor %}
+            </div>
+        </fieldset>
+        {% if running %}
+            <form method="post" action="{% url "vehicles:boat_engine" boat.pk %}">
+                {% csrf_token %}
+                {% if engine %}
+                    <button class="btn btn-lg btn-outline-danger w-100 py-3"{% if not controls %} disabled{% endif %}><i class="fas fa-stop" aria-hidden="true"></i> {% translate "Stopp motor" %} <span class="bm-tabular" data-timer-since="{{ engine.recorded_at|date:"U" }}" data-timer-base="{{ engine_finished }}">{{ engine_finished|hms }}</span></button>
+                {% else %}
+                    <button class="btn btn-lg btn-primary w-100 py-3"{% if not controls %} disabled{% endif %}><i class="fas fa-play" aria-hidden="true"></i> {% translate "Start motor" %}</button>
+                {% endif %}
+            </form>
+        {% else %}
+            <form id="start-form" method="post" action="{% url "vehicles:boat_start" boat.pk %}" data-plain{% if can_start %} data-complete{% endif %}>
+                {% csrf_token %}
+                <button class="btn btn-lg btn-primary w-100 py-3"{% if not can_start %} disabled{% endif %}><i class="fas fa-play" aria-hidden="true"></i> {% translate "Start oppdrag" %}</button>
+            </form>
+        {% endif %}
+        <section class="bm-actions" aria-label="{% translate "Registrer under oppdraget" %}">
+            <a class="btn {% if controls %}btn-danger{% else %}btn-secondary disabled{% endif %} btn-lg px-1 py-2" href="{% url "vehicles:boat_end" boat.pk %}"{% if not controls %} aria-disabled="true"{% endif %}>
+                <i class="fas fa-stop d-block mb-2 fa-2x" aria-hidden="true"></i>
+                {% translate "Stopp oppdrag" %}
+                {% if running %}<span class="d-block small bm-tabular" data-timer-since="{{ running.opened_at|date:"U" }}">00:00:00</span>{% endif %}
+            </a>
+            <button type="button" class="btn btn-secondary btn-lg px-1 py-2" data-bs-toggle="modal" data-bs-target="#radio-modal"><i class="fas fa-broadcast-tower d-block mb-2 fa-2x" aria-hidden="true"></i>Radio&shy;kontroll</button>
+            <a class="btn btn-secondary btn-lg px-1 py-2 d-flex flex-column justify-content-center" href="{% url "vehicles:boat_logentry_list" boat.pk %}"><i class="fas fa-file-alt d-block mb-2 fa-2x" aria-hidden="true"></i>{% translate "Logg" %}</a>
+        </section>
+    </div>
+
+    {# Closes by its cross only: a tap beside it is not a choice. #}
+    <div class="modal fade" id="radio-modal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="radio-modal-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            {# The list is the last thing in the window: clipped, so that it follows the rounded corners. #}
+            <div class="modal-content overflow-hidden">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="radio-modal-title">{% translate "Radiokontroll" %}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% translate "Lukk" %}"></button>
+                </div>
+                <div class="list-group list-group-flush">
+                    <a class="list-group-item list-group-item-action" href="{% url "vehicles:boat_radio_log" boat.pk %}?routine=daily">{% translate "Daglig" %}</a>
+                    <a class="list-group-item list-group-item-action" href="{% url "vehicles:boat_radio_log" boat.pk %}?routine=weekly">{% translate "Ukentlig" %}</a>
+                    <a class="list-group-item list-group-item-action" href="{% url "vehicles:boat_radio_log" boat.pk %}?routine=monthly">{% translate "Månedlig" %}</a>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

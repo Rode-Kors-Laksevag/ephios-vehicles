@@ -1,0 +1,51 @@
+{% load i18n %}
+{% load utils %}
+
+{% include "vehicles/fragments/day_calendar_style.html" %}
+
+<div class="day-calendar-container">
+    {% for vehicle in vehicle_columns %}
+        <div class="day-calendar-header-{{ vehicle.pk }} day-calendar-head d-flex">
+            <div class="card m-1 flex-grow-1">
+                <div class="card-body pb-0">
+                    <h2 class="card-title clearfix text-truncate fs-6">
+                        <span class="fs-5">{{ vehicle.name }}</span>
+                        <br/>
+                        <span class="me-1 badge bg-secondary">{{ vehicle.get_type_display }}</span>
+                        <span class="text-body-secondary me-1 d-inline-block">{{ vehicle.registration }}</span>
+                    </h2>
+                </div>
+            </div>
+        </div>
+    {% empty %}
+        <h5 class="mt-5 text-center">
+            {% translate "No results" %}
+        </h5>
+    {% endfor %}
+
+    {% for vehicle in vehicle_columns %}
+        {% for column_idx, column_contents in columns_by_event|get_items_for_key:vehicle.pk %}
+            <div class="day-calendar-column-col-{{ vehicle.pk }}-{{ column_idx }} day-calendar-content">
+                {% for occurrence in column_contents %}
+                    <div class="card day-calendar-shift-{{ occurrence.pk }} border-4 {{ occurrence.event.color_class }} booking-type-border-subtle">
+                        <div class="card-header d-flex">
+                            <div class="lh-1 flex-grow-1">
+                                <span class="fw-bold fs-2 shift-time">{{ occurrence.start|time }} - {{ occurrence.end|time }}</span>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <p class="fw-bold mb-0">{{ occurrence.title }}</p>
+                            <p class="text-body-secondary">{{ occurrence.event.get_type_display }}</p>
+                        </div>
+                        <div class="card-footer">
+                            <a class="btn btn-sm btn-secondary" href="{{ occurrence.event.get_absolute_url }}">
+                                <i class="fas fa-eye"></i>
+                                {% translate "more" context "details button" %}
+                            </a>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endfor %}
+    {% endfor %}
+</div>

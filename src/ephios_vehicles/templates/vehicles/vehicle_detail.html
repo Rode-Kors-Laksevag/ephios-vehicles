@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% load i18n signal_extras vehicles_extras %}
+
+{% block title %}
+    {{ vehicle.name }}
+{% endblock %}
+
+{% block content %}
+    <style nonce="{{ request.csp_nonce }}">{% booking_type_colors %}</style>
+    <div class="card mb-3">
+        <div class="card-body pb-0">
+            <h1 class="card-title fw-bold fs-1 text-break">
+                {% if perms.vehicles.change_vehicle %}
+                    <div class="dropstart float-end">
+                        <button class="btn" type="button" id="actionDropdownButton"
+                                data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            <i class="fas fa-ellipsis-v"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="actionDropdownButton">
+                            <li><a class="dropdown-item" href="{% url "vehicles:vehicle_edit" vehicle.pk %}">
+                                <span class="fas fa-edit"></span>
+                                {% translate "Edit vehicle" %}
+                            </a></li>
+                            {% if perms.vehicles.add_booking %}
+                                <li><a class="dropdown-item" href="{% url "vehicles:booking_create" %}?vehicle={{ vehicle.pk }}">
+                                    <span class="fas fa-plus"></span>
+                                    {% translate "Add booking" %}
+                                </a></li>
+                            {% endif %}
+                            {# A plugin that keeps the vehicle's maintenance adds to it in place of a booking. #}
+                            {% collect_insert_html_signal "vehicle_add_maintenance" vehicle=vehicle as add_maintenance %}
+                            {% if add_maintenance %}
+                                {{ add_maintenance }}
+                            {% elif perms.vehicles.add_booking %}
+                                <li><a class="dropdown-item" href="{% url "vehicles:booking_create" %}?vehicle={{ vehicle.pk }}{% if maintenance_type %}&amp;type={{ maintenance_type.pk }}{% endif %}">
+                                    <span class="fas fa-wrench"></span>
+                                    {% translate "Add maintenance" %}
+                                </a></li>
+                            {% endif %}
+                            {% if perms.vehicles.delete_vehicle %}
+                                <li><a class="dropdown-item" href="{% url "vehicles:vehicle_delete" vehicle.pk %}">
+                                    <span class="fas fa-trash-alt"></span>
+                                    {% translate "Delete vehicle" %}
+                                </a></li>
+                            {% endif %}
+                            {% if perms.modellogging.view_logentry %}
+                                <li><a class="dropdown-item"
+                                       href="{% url "core:log" %}?object_type=vehicle&object_id={{ vehicle.pk }}">
+                                    <span class="fas fa-clipboard-list"></span>
+                                    {% translate "View edit history" %}
+                                </a></li>
+                            {% endif %}
+                        </ul>
+                    </div>
+                {% endif %}
+                {{ vehicle.name }}
+            </h1>
+            <h5 class="card-subtitle mb-2 text-body-secondary fw-bolder lh-base">
+                <span class="me-1 badge text-bg-secondary">
+                    <i class="fas fa-{{ vehicle.icon }}"></i> {{ vehicle.get_type_display }}
+                </span>
+                {% if vehicle.model %}
+                    <span class="text-body-secondary me-1 d-inline-block">{{ vehicle.model }}</span>
+                {% endif %}
+                {% if vehicle.registration %}
+                    <span class="text-body-secondary d-inline-block">{{ vehicle.registration }}</span>
+                {% endif %}
+            </h5>
+            <div class="card-text text-body-secondary mb-2">
+                <span class="me-3 d-inline-block">
+                    <i class="fas fa-{{ vehicle.meter_icon }}"></i>
+                    {% if vehicle.mileage is not None %}{{ vehicle.mileage }} {{ vehicle.mileage_unit }}{% else %}-{% endif %}
+                </span>
+                <span class="d-inline-block">
+                    <i class="fas fa-gas-pump"></i>
+                    {% if vehicle.fuel is not None %}{{ vehicle.fuel }} % {% translate "fuel" %}{% else %}-{% endif %}
+                </span>
+            </div>
+            {% with url_name=request.resolver_match.url_name %}
+                <ul class="nav nav-tabs card-tabs">
+                    {% if perms.vehicles.change_vehicle %}
+                        <li class="nav-item"><a class="nav-link{% if url_name == "vehicle_detail" %} active{% endif %}" href="{% url "vehicles:vehicle_detail" vehicle.pk %}">{% translate "General" %}</a></li>
+                    {% endif %}
+                    {% if perms.vehicles.view_vehicle_log and vehicle.type == "car" %}
+                        <li class="nav-item"><a class="nav-link{% if url_name == "vehiclelog_list" %} active{% endif %}" href="{% url "vehicles:vehiclelog_list" vehicle.pk %}">{% translate "Driving log" %}</a></li>
+                    {% endif %}
+                    {% block card_actions %}{% endblock %}
+                </ul>
+            {% endwith %}
+        </div>
+    </div>
+
+    {% block vehicle_content %}
+        {% translate "Upcoming bookings" as bookings_heading %}
+        {% translate "Nothing planned." as nothing_planned %}
+        {% translate "Upcoming maintenance" as maintenance_heading %}
+        {% translate "Maintenance history" as history_heading %}
+        {% translate "No maintenance recorded yet." as nothing_recorded %}
+        <div class="row">
+            <div class="col-lg-6 mb-3">
+                {% include "vehicles/fragments/booking_list.html" with heading=bookings_heading icon="calendar" rows=entries nothing_here=nothing_planned %}
+            </div>
+            <div class="col-lg-6 mb-3">
+                {# The maintenance a plugin keeps: a booking of a maintenance type stands with the bookings. #}
+                {% collect_insert_html_signal "vehicle_work_orders" vehicle=vehicle as work_orders %}
+                {% include "vehicles/fragments/booking_list.html" with heading=maintenance_heading icon="wrench" extra=work_orders nothing_here=nothing_planned %}
+            </div>
+            {% collect_insert_html_signal "vehicle_deviations" vehicle=vehicle %}
+            {# The maintenance a plugin has recorded stands in for the maintenance bookings that are over. #}
+            <div class="col-12 mb-3">
+                {% collect_insert_html_signal "vehicle_maintenance_history" vehicle=vehicle as recorded_history %}
+                {% if recorded_history %}
+                    {{ recorded_history }}
+                {% else %}
+                    {% include "vehicles/fragments/booking_list.html" with heading=history_heading icon="history" rows=maintenance_history nothing_here=nothing_recorded %}
+                {% endif %}
+            </div>
+        </div>
+        {% include "vehicles/fragments/trip_qr.html" %}
+    {% endblock %}
+    <a class="btn btn-secondary action-navigate-back mb-3 no-print" href="{% url "vehicles:vehicle_list" %}">{% translate "Back" %}</a>
+{% endblock %}

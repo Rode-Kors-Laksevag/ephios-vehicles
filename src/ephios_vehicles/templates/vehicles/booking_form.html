@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load ephios_crispy %}
+{% load static %}
+
+{% block title %}
+    {% if booking %}
+        {% translate "Edit booking" %}
+    {% else %}
+        {% translate "New booking" %}
+    {% endif %}
+{% endblock %}
+
+{% block javascript %}
+    <script src="{% static "vehicles/booking-kind.js" %}" defer></script>
+{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        {% if booking %}
+            <h1>{% translate "Edit booking" %}</h1>
+        {% else %}
+            <h1>{% translate "New booking" %}</h1>
+        {% endif %}
+    </div>
+    <form method="post" class="mb-3">
+        {% csrf_token %}
+        {% for error in form.non_field_errors %}
+            <div class="mb-3" role="alert"><span class="badge rounded-pill text-bg-danger text-wrap">{{ error }}</span></div>
+        {% endfor %}
+        <div class="row">
+            {% crispy_field form.vehicle wrapper_class="col-12 col-lg-6" %}
+            {% crispy_field form.type wrapper_class="col-12 col-lg-6" %}
+        </div>
+        <div class="alert alert-warning" id="unavailable-warning"{% if form.type.value|stringformat:"s" not in form.unavailable_types %} hidden{% endif %}>
+            {% translate "This will make the vehicle unavailable for the entire booking period. Only an administrator can change or remove this restriction." %}
+        </div>
+        {% crispy_field form.title %}
+        <div class="row">
+            {% crispy_field form.start_date wrapper_class="col-6 col-lg-3" %}
+            {% crispy_field form.start_time wrapper_class="col-6 col-lg-3" %}
+            {% crispy_field form.end_date wrapper_class="col-6 col-lg-3" %}
+            {% crispy_field form.end_time wrapper_class="col-6 col-lg-3" %}
+        </div>
+        {% crispy_field form.repeats %}
+        {% crispy_field form.description %}
+        <a role="button" class="btn btn-secondary" href="{% if booking %}{% url "vehicles:booking_detail" booking.pk %}{% else %}{% url "vehicles:vehicle_list" %}{% endif %}">{% translate "Back" %}</a>
+        {% if can_delete %}
+            <a role="button" class="btn btn-danger" href="{% url "vehicles:booking_delete" booking.pk %}"><span
+                class="fas fa-trash-alt"></span> {% translate "Delete" %}</a>
+        {% endif %}
+        <input type="submit" class="btn btn-primary float-end" value="{% translate 'Save' %}">
+    </form>
+    {{ form.media }}
+{% endblock %}

@@ -1,0 +1,73 @@
+{% load i18n %}
+{% load vehicles_extras %}
+<section class="card h-100" aria-label="{{ heading }}">
+    <div class="card-body pb-0 flex-grow-0">
+        <h2 class="h5 card-title fw-bold"><span class="fas fa-{{ icon }}" aria-hidden="true"></span> {{ heading }}</h2>
+    </div>
+    <ul class="list-group list-group-flush">
+        {# extra holds rows a plugin has rendered; items_template renders rows with another row template. #}
+        {{ extra }}
+        {% if items_template %}
+            {% include items_template %}
+        {% else %}
+            {% for occurrence in rows %}
+                {% booking_presentation occurrence as presentation %}
+                <li class="list-group-item p-0 d-flex flex-row">
+                    <div class="m-0 py-2 d-flex flex-column flex-lg-row-reverse justify-content-around flex-grow-0">
+                        <div class="ps-lg-2 d-flex flex-column justify-content-center event-list-status-icon">
+                            <span data-bs-toggle="tooltip" data-bs-placement="bottom" title="{% translate "Approved" %}">
+                                <i class="text-success fa fa-check ps-2"></i>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="w-100 py-2 event-list-item">
+                        <div class="grid-wrapper m-0 py-0 ps-2 pe-3">
+                            <a class="grid-title event-list-item-link" href="{{ occurrence.event.get_absolute_url }}">
+                                <h5 class="mb-0 text-break">
+                                    {{ occurrence.title|default:"-" }}
+                                </h5>
+                                <span class="w-100 text-body-secondary text-break">
+                                    <i class="fas fa-{{ occurrence.event.vehicle.icon }}" aria-hidden="true"></i>
+                                    {{ occurrence.event.vehicle.name }}
+                                </span>
+                            </a>
+                            <a class="grid-badge event-list-item-link" href="{{ occurrence.event.get_absolute_url }}">
+                                <span class="badge badge-eventtype {{ occurrence.event.color_class }} booking-type-badge">{{ occurrence.event.get_type_display }}</span>
+                            </a>
+                            <a class="grid-signup d-flex flex-row justify-content-end event-list-item-link w-100"
+                               href="{{ occurrence.event.get_absolute_url }}">
+                                <div class="d-flex flex-column align-items-end justify-content-center">
+                                    <div>
+                                        <i class="fas fa-clock" aria-hidden="true"></i>
+                                        {{ presentation.length }}
+                                    </div>
+                                    <div>
+                                        <span class="badge bg-light text-dark">{{ presentation.status }}</span>
+                                    </div>
+                                </div>
+                            </a>
+                            <a class="grid-time event-list-item-link" href="{{ occurrence.event.get_absolute_url }}">
+                                <div>
+                                    <span class="text-nowrap">{{ presentation.start|date:"D" }}, {{ presentation.start|date:"SHORT_DATE_FORMAT" }}</span>
+                                    {% if presentation.start.date == presentation.end.date %}
+                                        <span class="d-lg-none">,</span>
+                                        <span class="d-none d-lg-inline"><br></span>
+                                        {{ presentation.start|date:"TIME_FORMAT" }} –
+                                        {{ presentation.end|date:"TIME_FORMAT" }}
+                                    {% else %}
+                                        <span class="d-none d-lg-inline"><br></span>
+                                        {% translate "to" %}
+                                        {{ presentation.end|date:"SHORT_DATE_FORMAT" }}
+                                    {% endif %}
+                                </div>
+                            </a>
+                            <div class="grid-action d-none d-lg-flex flex-column justify-content-center">
+                            </div>
+                        </div>
+                    </div>
+                </li>
+            {% endfor %}
+        {% endif %}
+        {% if not rows and not extra %}<div class="mb-3"><h5 class="mt-5 text-center">{{ nothing_here }}</h5></div>{% endif %}
+    </ul>
+</section>

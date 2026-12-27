@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load crispy_forms_filters %}
+{% load i18n %}
+{% load static %}
+
+{% block title %}
+    {% if vehicle %}
+        {{ vehicle.name }}
+    {% else %}
+        {% translate "Add vehicle" %}
+    {% endif %}
+{% endblock %}
+
+{% block javascript %}
+    {% if vehicle %}
+        <script src="{% static 'vehicles/vehicles.js' %}" defer></script>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        {% if vehicle %}
+            <h1>{{ vehicle.name }}</h1>
+        {% else %}
+            <h1>{% translate "Add vehicle" %}</h1>
+        {% endif %}
+    </div>
+    {% if object %}
+        <div class="mb-3">
+            <label class="form-label" for="details-vehicle">{% translate "Vehicle" %}</label>
+            <select class="form-select" id="details-vehicle">
+                {% for vehicle in vehicles %}
+                    <option value="{% url 'vehicles:vehicle_edit' vehicle.pk %}"{% if vehicle.pk == object.pk %} selected{% endif %}>{{ vehicle.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data" class="mb-3">
+        {% csrf_token %}
+        {{ form|crispy }}
+        <a role="button" class="btn btn-secondary" href="{% url "vehicles:vehicle_list" %}">{% translate "Back" %}</a>
+        {% if object and perms.vehicles.delete_vehicle %}
+            <a role="button" class="btn btn-danger" href="{% url "vehicles:vehicle_delete" object.pk %}"><span
+                class="fas fa-trash-alt"></span> {% translate "Delete" %}</a>
+        {% endif %}
+        <input type="submit" class="btn btn-primary float-end" value="{% translate 'Save' %}">
+    </form>
+    {% if object %}
+        {% include "vehicles/fragments/vehicle_history.html" %}
+    {% endif %}
+{% endblock %}

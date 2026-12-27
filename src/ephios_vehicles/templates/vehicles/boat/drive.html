@@ -1,0 +1,61 @@
+{% extends "vehicles/boat/base.html" %}
+{% load i18n vehicles_extras %}
+
+{% block title %}{{ drive.title }} – {{ boat.name }}{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>{{ drive.title }}</h1>
+    </div>
+    <h2 class="h4">{% translate "Oppsummering" %}</h2>
+    <div class="table-responsive">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>{% translate "Status" %}</th>
+                    <th>{% translate "Start" %}</th>
+                    <th>{% translate "Slutt" %}</th>
+                    <th>{% translate "Varighet" %}</th>
+                    <th>{% translate "Motortimer" %}</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>{% if drive.closed_at %}{% translate "Avsluttet" %}{% else %}{% translate "Pågår" %}{% endif %}</td>
+                    <td class="bm-tabular">{{ drive.opened_at|date:"d.m.Y H:i" }}</td>
+                    <td class="bm-tabular">{{ drive.closed_at|date:"d.m.Y H:i"|default:"-" }}</td>
+                    <td class="bm-tabular">{{ duration|hms }}</td>
+                    <td class="bm-tabular">{{ reading.mileage|default_if_none:"-" }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <h2 class="h4">{% translate "Mannskap" %} ({{ time_aboard|length }})</h2>
+    {% include "vehicles/boat/crew_table.html" %}
+    <h2 class="h4">{% translate "Hendelseslogg" %} ({{ events|length }})</h2>
+    <div class="table-responsive">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>{% translate "Tidspunkt" %}</th>
+                    <th>{% translate "Type" %}</th>
+                    <th>{% translate "Hendelse" %}</th>
+                    <th>{% translate "Posisjon" %}</th>
+                    <th>{% translate "Utført av" %}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for time, kind, text, by, line in events %}
+                    <tr>
+                        <td class="bm-tabular">{{ time|date:"d.m.Y H:i" }}</td>
+                        <td>{{ kind }}</td>
+                        <td class="bm-note-text">{{ text }}</td>
+                        <td class="bm-tabular">{% if line.latitude is not None %}{{ line.latitude|floatformat:"5u" }}, {{ line.longitude|floatformat:"5u" }}{% else %}-{% endif %}</td>
+                        <td>{{ by.get_full_name|default:"-" }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <a role="button" class="btn btn-secondary" href="{% url "vehicles:boat_logentry_list" boat.pk %}">{% translate "Tilbake" %}</a>
+{% endblock %}

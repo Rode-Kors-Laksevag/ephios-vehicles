@@ -1,0 +1,49 @@
+{% extends "vehicles/boat/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Logg" %} – {{ boat.name }}{% endblock %}
+
+{% block content %}
+    {% include "vehicles/fragments/log_filter.html" with title=_("Logg") primary=filter_form.drive_type multi=filter_form.fartoysjef %}
+    <div class="d-flex flex-wrap pb-3">
+        <a class="btn btn-secondary m-1 ms-0" href="{% url "vehicles:boat" boat.pk %}">{% translate "Tilbake" %}</a>
+        <a class="btn btn-primary m-1 ms-0" href="{% url "vehicles:boat_logentry_create" boat.pk %}"><span class="fas fa-plus" aria-hidden="true"></span> {% translate "Ny loggføring" %}</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>{% translate "Oppdrag" %}</th>
+                    <th>{% translate "Start" %}</th>
+                    <th>{% translate "Slutt" %}</th>
+                    <th>{% translate "Fartøysjef/forfatter" %}</th>
+                    <th>{% translate "Kommentar" %}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    <tr>
+                        {% if row.opened_at %}
+                            <td><a href="{% url "vehicles:boat_drive" boat.pk row.pk %}">{{ row.title }}</a></td>
+                            <td class="bm-tabular">{{ row.opened_at|date:"d.m.Y H:i" }}</td>
+                            <td class="bm-tabular">{% if row.closed_at %}{{ row.closed_at|date:"d.m.Y H:i" }}{% else %}{% translate "pågår" %}{% endif %}</td>
+                            <td>{{ row.master|default:"-" }}</td>
+                            <td class="bm-note-text">{{ row.comment|default:"-" }}</td>
+                        {% else %}
+                            <td>{{ row.drive_name }}</td>
+                            <td class="bm-tabular">{{ row.recorded_at|date:"d.m.Y H:i" }}</td>
+                            <td>-</td>
+                            <td>{{ row.driver.get_full_name|default:"-" }}</td>
+                            <td class="bm-note-text">{{ row.text }}</td>
+                        {% endif %}
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5">{% translate "Ingen treff" %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "core/pagination.html" %}
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load crispy_forms_filters %}
+{% load i18n %}
+
+{% block title %}
+    {{ vehicle.name }}
+{% endblock %}
+
+{% block html_head %}
+    <style nonce="{{ request.csp_nonce }}">
+        form:has([name="stage"] [value="before"]:checked) #div_id_purpose { display: none; }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>{{ vehicle.name }}</h1>
+    </div>
+    <form method="post" class="mb-3">
+        {% csrf_token %}
+        {{ form|crispy }}
+        <div class="clearfix">
+            <input type="submit" class="btn btn-primary float-end" value="{% translate 'Save' %}">
+        </div>
+    </form>
+{% endblock %}

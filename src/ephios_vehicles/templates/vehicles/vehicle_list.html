@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load static %}
+{% load vehicles_extras %}
+
+{% block title %}
+    {% translate "Vehicles" %}
+{% endblock %}
+
+{% block content %}
+    <style nonce="{{ request.csp_nonce }}">{% booking_type_colors %}</style>
+    <div class="page-header">
+        <h1>{% translate "Vehicles" %}
+            {% if not sar_mode %}
+                <small class="float-end">
+                    <div class="btn-group">
+                        <a class="btn {% if mode == "list" %}btn-secondary disabled{% else %}btn-outline-secondary{% endif %}"
+                           href="{% querystring mode="list" date=None %}"
+                        ><span class="fa fa-list"></span></a>
+
+                        <a class="btn {% if mode == "calendar" %}btn-secondary disabled{% else %}btn-outline-secondary{% endif %}"
+                           href="{% querystring mode="calendar" %}"
+                        ><span class="fa fa-calendar-alt"></span></a>
+
+                        <a class="btn {% if mode == "day" %}btn-secondary disabled{% else %}btn-outline-secondary{% endif %}"
+                           href="{% querystring mode="day" %}"
+                        ><span class="fa fa-calendar-day"></span></a>
+                    </div>
+                </small>
+            {% endif %}
+        </h1>
+        <div class="clearfix">{# clear the float-end above #}</div>
+    </div>
+    {% if not sar_mode %}
+        {# no bottom padding: the card gutter and the month bar's margin make the gap #}
+        <div class="d-flex flex-wrap">
+            {% if can_book_vehicle %}
+                <a class="btn btn-primary btn-sm m-1 ms-0" href="{% url "vehicles:booking_create" %}"><span
+                    class="fas fa-calendar-alt"></span> {% translate "Booking" %}</a>
+            {% endif %}
+            {% if perms.vehicles.add_vehicle and mode == "list" %}
+                <a class="btn btn-secondary btn-sm m-1 ms-0" href="{% url "vehicles:vehicle_create" %}"><span
+                    class="fa fa-plus"></span> {% translate "Add Vehicle" %}</a>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if mode == "calendar" or mode == "day" %}
+        <div class="d-flex align-items-center justify-content-between mt-1">
+            <a class="btn btn-secondary text-nowrap flex-shrink-0"{% if mode != "day" %} aria-label="{{ previous_date|date:"YEAR_MONTH_FORMAT" }}"{% endif %} href="{% querystring date=previous_date|date:"Y-m-d" %}"><i
+                class="fas fa-arrow-left"></i> {% if mode == "day" %}{{ previous_date|date:"d. M" }}{% else %}<span class="d-none d-sm-inline">{{ previous_date|date:"YEAR_MONTH_FORMAT" }}</span>{% endif %}</a>
+            <h3 class="mx-3 mb-0 text-center">{% if mode == "day" %}{{ date|date:"l, j. F Y" }}{% else %}{{ date|date:"YEAR_MONTH_FORMAT" }}{% endif %}</h3>
+            <a class="btn btn-secondary text-nowrap flex-shrink-0"{% if mode != "day" %} aria-label="{{ next_date|date:"YEAR_MONTH_FORMAT" }}"{% endif %} href="{% querystring date=next_date|date:"Y-m-d" %}">{% if mode == "day" %}{{ next_date|date:"d. M" }}{% else %}<span class="d-none d-sm-inline">{{ next_date|date:"YEAR_MONTH_FORMAT" }}</span>{% endif %}
+                <i class="fas fa-arrow-right"></i></a>
+        </div>
+    {% endif %}
+
+    {% if mode == "calendar" %}
+        {{ calendar }}
+    {% elif mode == "day" %}
+        {% include "vehicles/fragments/vehicle_list_day_mode.html" %}
+    {% else %}
+        {% include "vehicles/fragments/vehicle_list_list_mode.html" %}
+    {% endif %}
+{% endblock %}
+
+{% block javascript %}
+    <script src="{% static "vehicles/vehicles.js" %}" defer></script>
+{% endblock %}

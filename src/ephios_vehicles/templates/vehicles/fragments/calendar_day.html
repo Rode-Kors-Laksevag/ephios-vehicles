@@ -1,0 +1,22 @@
+{% load i18n %}
+
+<div class="text-center p-1">
+    <span {% if today %}class="badge bg-primary rounded-circle fs-6"{% endif %}>
+        <a href="{% querystring mode="day" date=date %}" class="text-decoration-none{% if today %} link-light{% endif %}">{{ day }}</a>
+    </span>
+</div>
+<div>
+    {% for occurrence in occurrences|slice:":5" %}
+        <a href="{{ occurrence.event.get_absolute_url }}" class="text-decoration-none p-0"
+           title="{{ occurrence.event.vehicle }}: {{ occurrence.title }}">
+            <div class="w-100 d-inline-block calendar-truncate calendar-shift text-wrap {{ occurrence.event.color_class }} booking-type-subtle text-body rounded">
+                <span class="eventtype-indicator booking-type-indicator"></span>
+                <small class="d-none d-lg-inline-block">{{ occurrence.start|time }}</small> <span
+                    class="ps-1 ps-lg-0">{{ occurrence.event.vehicle }}: {{ occurrence.title }}</span>
+            </div>
+        </a>
+    {% endfor %}
+    {% if occurrences|length > 5 %}
+        <a href="{% querystring mode="day" date=date %}">{{ occurrences|length|add:"-5" }} {% translate 'more' %}</a>
+    {% endif %}
+</div>
