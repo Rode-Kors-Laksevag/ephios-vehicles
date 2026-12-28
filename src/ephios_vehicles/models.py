@@ -58,11 +58,42 @@ LATEST_URL = "https://live.ais.barentswatch.no/live/v1/latest/combined"
 STREAM_URL = "https://live.ais.barentswatch.no/live/v1/sse/combined"
 
 
+def get_inspection_api_key():
+    key = (
+        VehicleIntegration.objects.filter(
+            service=VehicleIntegration.Service.STATENS_VEGVESEN, is_active=True
+        )
+        .exclude(api_key="")
+        .values_list("api_key", flat=True)
+        .first()
+    )
+    if key:
+        return key
+    return global_preferences_registry.manager().get(
+        "custom_services__inspection_api_key", no_cache=True
+    )
+
+
+def get_barentswatch_credentials():
+    integration = (
+        VehicleIntegration.objects.filter(
+            service=VehicleIntegration.Service.BARENTSWATCH_AIS, is_active=True
+        )
+        .exclude(client_id="")
+        .first()
+    )
+    if integration is not None:
+        return integration.client_id, integration.client_secret
+    preferences = global_preferences_registry.manager()
+    return (
+        preferences.get("custom_services__barentswatch_client_id", no_cache=True),
+        preferences.get("custom_services__barentswatch_client_secret", no_cache=True),
+    )
+
+
 def ais(url, filters, timeout, **kwargs):
     """BarentsWatch's AIS response to the filters; None without a client."""
-    # The keys are read past the cache, so a change made in the database applies at once.
-    preferences = global_preferences_registry.manager()
-    client_id = preferences.get("custom_services__barentswatch_client_id", no_cache=True)
+    client_id, client_secret = get_barentswatch_credentials()
     if not client_id:
         return None
     key = f"vehicles:barentswatch_token:{client_id}"
@@ -72,9 +103,7 @@ def ais(url, filters, timeout, **kwargs):
             data={
                 "grant_type": "client_credentials",
                 "client_id": client_id,
-                "client_secret": preferences.get(
-                    "custom_services__barentswatch_client_secret", no_cache=True
-                ),
+                "client_secret": client_secret,
                 "scope": "ais",
             },
             timeout=8,
@@ -133,12 +162,40 @@ class VehicleQuerySet(models.QuerySet):
         return self if user.has_perm(permission) else self.none()
 
     def startable_by(self, user):
-        """The vehicles this person may start a drive on: a boat only with a crew qualification."""
+        """Vehicles this person may start a drive on, honoring per-vehicle and boat qualifications."""
         if not user.has_perm("vehicles.add_vehicle_log"):
             return self.none()
-        if qualified_for(*CrewRole).filter(pk=user.pk).exists():
-            return self
-        return self.exclude(type=Vehicle.BOAT)
+        user_direct = set(
+            QualificationGrant.objects.unexpired()
+            .filter(user=user)
+            .values_list("qualification__uuid", flat=True)
+        )
+        graph = QualificationUniverse.get_graph() if user_direct else None
+
+        def holds_any(qual_pks):
+            if not qual_pks:
+                return True
+            if not user_direct:
+                return False
+            uuids = list(
+                Qualification.objects.filter(pk__in=qual_pks).values_list("uuid", flat=True)
+            )
+            if not uuids:
+                return True
+            fulfilling = set(graph.spread_reverse(uuids))
+            return bool(user_direct & fulfilling)
+
+        allowed = []
+        for vehicle in self.prefetch_related("required_qualifications"):
+            req_pks = [q.pk for q in vehicle.required_qualifications.all()]
+            if not holds_any(req_pks):
+                continue
+            if vehicle.type == Vehicle.BOAT:
+                crew_pks = crew_qualification_pks(CrewRole, boat=vehicle)
+                if not holds_any(crew_pks):
+                    continue
+            allowed.append(vehicle.pk)
+        return self.filter(pk__in=allowed)
 
     def for_vehicle_calendar(self, user):
         """The bookings this user may see on the vehicles they may see."""
@@ -176,6 +233,43 @@ class Vehicle(models.Model):
         null=True, blank=True, validators=[MaxValueValidator(100)], verbose_name=_("Minimum Fuel %")
     )
     photo = models.ImageField(upload_to="vehicles/", blank=True, verbose_name=_("Photo"))
+    required_qualifications = models.ManyToManyField(
+        Qualification,
+        blank=True,
+        related_name="required_for_vehicles",
+        verbose_name=_("Required qualifications"),
+        help_text=_(
+            "Optional. Drivers must hold at least one of these qualifications (or one that "
+            "includes it) to start a drive."
+        ),
+    )
+    captain_qualification = models.ForeignKey(
+        Qualification,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name=_("Captain (Fartøysjef) qualification"),
+        help_text=_("Optional qualification required for the captain seat in boat mode."),
+    )
+    second_in_command_qualification = models.ForeignKey(
+        Qualification,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name=_("Second-in-command (Nestkommanderende) qualification"),
+        help_text=_("Optional qualification required for the second-in-command seat in boat mode."),
+    )
+    deckhand_qualification = models.ForeignKey(
+        Qualification,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name=_("Deckhand (Matros) qualification"),
+        help_text=_("Optional qualification required for the deckhand seat in boat mode."),
+    )
 
     objects = VehicleQuerySet.as_manager()
 
@@ -281,8 +375,7 @@ class Vehicle(models.Model):
     def update_inspection(self, **additional_data):
         from ephios_vehicles.notifications import VehicleInspectionNotification
 
-        preferences = global_preferences_registry.manager()
-        api_key = preferences.get("custom_services__inspection_api_key", no_cache=True)
+        api_key = get_inspection_api_key()
         if not api_key or not self.registration:
             return
         try:
@@ -580,13 +673,19 @@ class BookingTypeQuerySet(models.QuerySet):
         return self.filter(pk=pk).first() if pk else None
 
     def default_booking_type(self):
-        return self._by_pref("vehicles_shift_booking_type")
+        return self.filter(use_for_shifts=True).first() or self._by_pref(
+            "vehicles_shift_booking_type"
+        )
 
     def inspection_booking_type(self):
-        return self._by_pref("vehicles_inspection_booking_type") or self.first()
+        return (
+            self.filter(use_for_inspections=True).first()
+            or self._by_pref("vehicles_inspection_booking_type")
+            or self.first()
+        )
 
     def sar_drive_type(self):
-        return self._by_pref("vehicles_sar_drive_type")
+        return self.filter(use_for_sar=True).first() or self._by_pref("vehicles_sar_drive_type")
 
     def selectable(self, sar_mode):
         if sar_mode:
@@ -629,6 +728,21 @@ class BookingType(models.Model):
         verbose_name=_("Icon"),
         help_text="FontAwesome icon name",
     )
+    use_for_shifts = models.BooleanField(
+        default=False,
+        verbose_name=_("Default for shift reservations"),
+        help_text=_("Use this booking type automatically when vehicles are reserved on shifts."),
+    )
+    use_for_inspections = models.BooleanField(
+        default=False,
+        verbose_name=_("Default for periodic inspections"),
+        help_text=_("Use this booking type automatically for vehicle inspection deadlines."),
+    )
+    use_for_sar = models.BooleanField(
+        default=False,
+        verbose_name=_("SAR / call-out driving type"),
+        help_text=_("Use this driving type for SAR mode and the homepage call-out shortcut."),
+    )
     user_object_permission_set = GenericRelation(UserObjectPermission, object_id_field="object_pk")
     group_object_permission_set = GenericRelation(
         GroupObjectPermission, object_id_field="object_pk"
@@ -665,6 +779,25 @@ class BookingType(models.Model):
 
     def __str__(self):
         return self.name
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        if self.driving:
+            self.use_for_shifts = False
+            self.use_for_inspections = False
+        else:
+            self.use_for_sar = False
+        super().save(*args, **kwargs)
+        if not self.driving and self.use_for_shifts:
+            BookingType.objects.exclude(pk=self.pk).filter(use_for_shifts=True).update(
+                use_for_shifts=False
+            )
+        if not self.driving and self.use_for_inspections:
+            BookingType.objects.exclude(pk=self.pk).filter(use_for_inspections=True).update(
+                use_for_inspections=False
+            )
+        if self.driving and self.use_for_sar:
+            DriveType.objects.exclude(pk=self.pk).filter(use_for_sar=True).update(use_for_sar=False)
 
     def validate_unique(self, exclude=None):
         super().validate_unique(exclude)
@@ -1073,19 +1206,42 @@ def _pref_pk(name):
     return int(raw) if raw and str(raw).isdigit() else None
 
 
-def crew_qualification_pks(roles=CrewRole):
+CREW_ROLE_FIELD = {
+    CrewRole.FARTOYSJEF: "captain_qualification_id",
+    CrewRole.NESTKOMMANDERENDE: "second_in_command_qualification_id",
+    CrewRole.MATROS: "deckhand_qualification_id",
+}
+
+
+def _boat_has_crew_qualifications(boat):
+    return boat is not None and any(getattr(boat, field) for field in CREW_ROLE_FIELD.values())
+
+
+def crew_qualification_pks(roles=CrewRole, boat=None):
+    if _boat_has_crew_qualifications(boat):
+        return [
+            pk
+            for role in roles
+            if (pk := getattr(boat, CREW_ROLE_FIELD[CrewRole(role)], None))
+        ]
     return [
         pk for role in roles if (pk := _pref_pk(f"vehicles_crew_{CrewRole(role)}_qualification"))
     ]
 
 
-def qualified_for(*roles):
+def qualified_for(*roles, boat=None):
     """The people holding the configured qualification for one of these crew roles, or one that includes it."""
-    uuids = list(
-        Qualification.objects.filter(pk__in=crew_qualification_pks(roles)).values_list(
-            "uuid", flat=True
+    pks = crew_qualification_pks(roles, boat=boat)
+    if not pks:
+        has_any_configured = _boat_has_crew_qualifications(boat) or bool(
+            crew_qualification_pks(CrewRole, boat=None)
         )
-    )
+        if not has_any_configured:
+            return UserProfile.objects.filter(is_active=True)
+        if _boat_has_crew_qualifications(boat):
+            return UserProfile.objects.filter(is_active=True)
+        return UserProfile.objects.none()
+    uuids = list(Qualification.objects.filter(pk__in=pks).values_list("uuid", flat=True))
     if not uuids:
         return UserProfile.objects.none()
     fulfilling = QualificationUniverse.get_graph().spread_reverse(uuids)
@@ -1683,5 +1839,69 @@ class Geozone(models.Model):
         return self.name
 
 
+class VehicleIntegration(models.Model):
+    class Service(models.TextChoices):
+        STATENS_VEGVESEN = "statens_vegvesen", _("Statens vegvesen (EU-kontroll)")
+        BARENTSWATCH_AIS = "barentswatch_ais", _("BarentsWatch AIS")
+
+    name = models.CharField(
+        max_length=100,
+        unique=True,
+        verbose_name=_("Name"),
+        help_text=_("Internal label for this integration."),
+    )
+    service = models.CharField(
+        max_length=32,
+        choices=Service.choices,
+        verbose_name=_("Service"),
+    )
+    api_key = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name=_("API key"),
+        help_text=_("Required for Statens vegvesen (EU-kontroll)."),
+    )
+    client_id = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name=_("Client ID"),
+        help_text=_("Required for BarentsWatch AIS."),
+    )
+    client_secret = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name=_("Client secret"),
+        help_text=_("Required for BarentsWatch AIS."),
+    )
+    is_active = models.BooleanField(default=True, verbose_name=_("Enabled"))
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = _("External integration")
+        verbose_name_plural = _("External integrations")
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        super().clean()
+        if self.service == self.Service.STATENS_VEGVESEN and not self.api_key.strip():
+            raise ValidationError(
+                {"api_key": _("An API key is required for Statens vegvesen.")}
+            )
+        if self.service == self.Service.BARENTSWATCH_AIS:
+            errors = {}
+            if not self.client_id.strip():
+                errors["client_id"] = _("A client ID is required for BarentsWatch AIS.")
+            if not self.client_secret.strip():
+                errors["client_secret"] = _("A client secret is required for BarentsWatch AIS.")
+            if errors:
+                raise ValidationError(errors)
+
+
 register_model_for_logging(MapProvider, ModelFieldsLogConfig())
 register_model_for_logging(Geozone, ModelFieldsLogConfig())
+register_model_for_logging(
+    VehicleIntegration,
+    ModelFieldsLogConfig(unlogged_fields={"id"}, redacted_fields={"api_key", "client_secret"}),
+)

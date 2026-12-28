@@ -41,6 +41,7 @@ from ephios_vehicles.models import (
     Vehicle,
     VehicleBooking,
     VehicleTracker,
+    get_inspection_api_key,
 )
 from ephios_vehicles.notifications import VehicleInspectionNotification
 
@@ -126,6 +127,9 @@ NON_VEHICLES_NAV_PAGES = frozenset({
     "geozone_edit",
     "geozone_delete",
     "settings",
+    "integration_create",
+    "integration_edit",
+    "integration_delete",
     "vehicle_create",
 })
 
@@ -191,7 +195,7 @@ def update_due_inspections(sender, **kwargs):
     preferences = global_preferences_registry.manager()
     today = timezone.localdate()
     if (
-        not preferences.get("custom_services__inspection_api_key", no_cache=True)
+        not get_inspection_api_key()
         or preferences["internal__vehicles_last_inspection_lookup"] >= today
     ):
         return
@@ -290,7 +294,7 @@ def add_settings_section(sender, request, **kwargs):
                 "url": reverse("vehicles:settings"),
                 "group": SETTINGS_MANAGEMENT_SECTION_KEY,
                 "active": url_name in ("settings", "vehicle_create")
-                or url_name.startswith("drivetype"),
+                or url_name.startswith(("drivetype", "integration_")),
             },
             {
                 "label": _("Booking types"),

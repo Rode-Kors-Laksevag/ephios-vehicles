@@ -22,6 +22,7 @@ from guardian.shortcuts import assign_perm, remove_perm
 from PIL import Image, ImageOps
 
 from ephios.core.forms.events import BasePluginFormMixin
+from ephios.core.models import Qualification
 from ephios.core.widgets import MultiUserProfileWidget, UserProfileWidget
 from ephios.extra.widgets import CustomDateInput, CustomTimeInput
 from ephios.modellogging.log import add_log_recorder, update_log
@@ -166,6 +167,16 @@ def process_vehicle_photo(photo):
 class VehicleForm(forms.ModelForm):
     # Bound decoded image memory before processing an upload.
     PHOTO_MAX_PIXELS = 80_000_000
+    required_qualifications = forms.ModelMultipleChoiceField(
+        queryset=Qualification.objects.all(),
+        required=False,
+        label=_("Required qualifications"),
+        help_text=_(
+            "Optional. Drivers must hold at least one of these qualifications (or one that "
+            "includes it) to start a drive."
+        ),
+        widget=Select2MultipleWidget,
+    )
 
     class Meta:
         model = Vehicle
@@ -179,6 +190,10 @@ class VehicleForm(forms.ModelForm):
             "fuel",
             "fuel_limit",
             "photo",
+            "required_qualifications",
+            "captain_qualification",
+            "second_in_command_qualification",
+            "deckhand_qualification",
         ]
         help_texts = {
             "sender": _(
@@ -225,6 +240,7 @@ class VehicleForm(forms.ModelForm):
             )
         if commit:
             super().save()  # django-cleanup deletes a replaced photo once this commits
+            self.save_m2m()
         return vehicle
 
 
@@ -250,7 +266,7 @@ class BookingTypeForm(forms.ModelForm):
 
     class Meta:
         model = BookingType
-        fields = ["name", "color", "default_description"]
+        fields = ["name", "color", "use_for_shifts", "use_for_inspections", "default_description"]
         labels = {"name": _("Title")}
         widgets = {
             "color": forms.ColorInput,
@@ -455,17 +471,18 @@ class CrewSlotForm(forms.Form):
         widget=UserProfileWidget(attrs={"data-minimum-input-length": 0}),
     )
 
-    def __init__(self, *args, role=None, aboard=(), **kwargs):
+    def __init__(self, *args, role=None, aboard=(), boat=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.boat = boat
         if role is not None:
-            self.fields["user"].queryset = qualified_for(role).exclude(pk__in=aboard)
+            self.fields["user"].queryset = qualified_for(role, boat=boat).exclude(pk__in=aboard)
             self.fields["role"].initial = role.value
             self.fields["user"].widget.attrs["data-placeholder"] = str(role.label)
 
     def clean(self):
         cleaned_data = super().clean()
         role, user = cleaned_data.get("role"), cleaned_data.get("user")
-        if role and user and not qualified_for(role).filter(pk=user.pk).exists():
+        if role and user and not qualified_for(role, boat=self.boat).filter(pk=user.pk).exists():
             raise forms.ValidationError(_("Unable to complete this action."))
         return cleaned_data
 
@@ -530,16 +547,16 @@ class BoatLogFilterForm(SearchDateFilterForm):
         widget=forms.SelectMultiple(attrs={"class": "flex-grow-1 h-0"}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, boat=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["drive_type"].choices = [
             ("", _("Alle")),
             *((str(drive_type.pk), drive_type.name) for drive_type in DriveType.objects.all()),
             (self.NO_DRIVE, _("Annet")),
         ]
-        self.fields["fartoysjef"].queryset = qualified_for(CrewRole.FARTOYSJEF).order_by(
-            "display_name"
-        )
+        self.fields["fartoysjef"].queryset = qualified_for(
+            CrewRole.FARTOYSJEF, boat=boat
+        ).order_by("display_name")
 
     def filter(self, entries):
         """The log lines; a fartøysjef is only on drives, so picking one leaves no loose lines."""

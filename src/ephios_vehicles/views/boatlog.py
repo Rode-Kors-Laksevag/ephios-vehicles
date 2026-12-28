@@ -28,7 +28,7 @@ class BoatLogListView(BoatPermissionMixin, ListView):
 
     @cached_property
     def filter_form(self):
-        return BoatLogFilterForm(self.request.GET or None)
+        return BoatLogFilterForm(self.request.GET or None, boat=self.boat)
 
     def get_queryset(self):
         lines = BoatLogEntry.objects.filter(vehicle=self.boat, kind__in=LINES)

@@ -9,7 +9,11 @@ from ephios.extra.mixins import StaffRequiredMixin
 from ephios_vehicles.forms import BookingTypeForm
 from ephios_vehicles.models import BookingType, DriveType
 
-DriveTypeForm = modelform_factory(DriveType, fields=["name"], labels={"name": _("Title")})
+DriveTypeForm = modelform_factory(
+    DriveType,
+    fields=["name", "use_for_sar"],
+    labels={"name": _("Title")},
+)
 
 
 class BookingTypeListView(StaffRequiredMixin, ListView):

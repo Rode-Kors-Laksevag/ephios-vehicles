@@ -35,7 +35,12 @@ from ephios_vehicles.views.map import (
 from ephios_vehicles.views.opendrift import OpenDriftResultView, OpenDriftView
 from ephios_vehicles.views.planner import PlannerView, ShipsView
 from ephios_vehicles.views.radio import RadioLogView
-from ephios_vehicles.views.settings import VehicleSettingsView
+from ephios_vehicles.views.settings import (
+    VehicleIntegrationCreateView,
+    VehicleIntegrationDeleteView,
+    VehicleIntegrationUpdateView,
+    VehicleSettingsView,
+)
 from ephios_vehicles.views.types import (
     BookingTypeCreateView,
     BookingTypeDeleteView,
@@ -99,6 +104,21 @@ urlpatterns = [
         name="geozone_delete",
     ),
     path("vehicles/settings/", VehicleSettingsView.as_view(), name="settings"),
+    path(
+        "vehicles/settings/integrations/create/",
+        VehicleIntegrationCreateView.as_view(),
+        name="integration_create",
+    ),
+    path(
+        "vehicles/settings/integrations/<int:pk>/",
+        VehicleIntegrationUpdateView.as_view(),
+        name="integration_edit",
+    ),
+    path(
+        "vehicles/settings/integrations/<int:pk>/delete/",
+        VehicleIntegrationDeleteView.as_view(),
+        name="integration_delete",
+    ),
     path("vehicles/booking-types/", BookingTypeListView.as_view(), name="bookingtype_list"),
     path(
         "vehicles/booking-types/create/",

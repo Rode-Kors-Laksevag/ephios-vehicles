@@ -120,7 +120,7 @@ def seat_of(prefix):
     return int(number) if number.isascii() and number.isdecimal() and len(number) <= 2 else None
 
 
-def crew_cards(request, draft, running):
+def crew_cards(request, draft, running, boat=None):
     """One card per seat of each role, each person on the seat they were picked for."""
     if running is not None:
         aboard = list(running.crew.aboard().select_related("driver"))
@@ -152,7 +152,7 @@ def crew_cards(request, draft, running):
             cards.append({
                 "role": role,
                 "member": member,
-                "form": CrewSlotForm(role=role, prefix=prefix, aboard=taken),
+                "form": CrewSlotForm(role=role, prefix=prefix, aboard=taken, boat=boat),
             })
     return cards
 
@@ -210,7 +210,7 @@ class BoatView(BoatPermissionMixin, TemplateView):
             other_purpose=(
                 running.purpose if running is not None and running.drive_type_id is None else ""
             ),
-            cards=crew_cards(request, draft, running),
+            cards=crew_cards(request, draft, running, boat=boat),
             add_role=CrewRole.MATROS,
             engine=engine_runs.running().first(),
             engine_finished=int(engine_runs.filter(ended_at__isnull=False).total().total_seconds()),
@@ -253,7 +253,7 @@ class CrewView(BoatActionView):
             self.leave(draft, running, request.POST["leave"])
         else:
             seat = request.POST.get("seat", "")
-            form = CrewSlotForm(request.POST, prefix=seat)
+            form = CrewSlotForm(request.POST, prefix=seat, boat=boat)
             if not form.is_valid():
                 for errors in form.errors.values():
                     messages.error(request, errors[0])
@@ -309,7 +309,7 @@ class StartView(BoatActionView):
         try:
             for entry in draft.get("crew", []):
                 role = CrewRole(entry["role"])
-                if not qualified_for(role).filter(pk=entry["user"]).exists():
+                if not qualified_for(role, boat=boat).filter(pk=entry["user"]).exists():
                     raise ValidationError(_("Unable to complete this action."))
             drive = VehicleBooking.objects.start(
                 request.user, boat, purpose=purpose, drive_type=drive_type

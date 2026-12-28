@@ -1,5 +1,4 @@
 {% extends "core/settings/settings_base.html" %}
-{% load crispy_forms_filters %}
 {% load i18n %}
 
 {% block settings_title %}
@@ -9,41 +8,99 @@
 {% block settings_content %}
     {% if perms.vehicles.add_vehicle %}
         <div class="mb-4">
-            <a class="btn btn-secondary" href="{% url "vehicles:vehicle_create" %}"><span
-                class="fa fa-plus"></span> {% translate "Add vehicle" %}</a>
+            <a class="btn btn-secondary" href="{% url "vehicles:vehicle_create" %}">
+                <span class="fa fa-plus"></span> {% translate "Add vehicle" %}
+            </a>
         </div>
     {% endif %}
 
-    <form method="post" class="mb-4">
-        {% csrf_token %}
-        {{ form|crispy }}
-        <button class="btn btn-primary" type="submit">{% translate "Save" %}</button>
-    </form>
-
     <h3>{% translate "Driving types" %}</h3>
-    <a class="btn btn-secondary" href="{% url "vehicles:drivetype_create" %}"><span
-        class="fa fa-plus"></span> {% translate "Add driving type" %}</a>
-    <table class="table table-striped display mt-2">
-        <thead>
-            <tr>
-                <th>{% translate "Title" %}</th>
-                <th>{% translate "Action" %}</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for drivetype in drivetype_list %}
+    <a class="btn btn-secondary" href="{% url "vehicles:drivetype_create" %}">
+        <span class="fa fa-plus"></span> {% translate "Add driving type" %}
+    </a>
+    {% if drivetype_list %}
+        <table class="table table-striped display mt-2 mb-4">
+            <thead>
                 <tr>
-                    <td class="break-word">{{ drivetype }}</td>
-                    <td class="d-flex">
-                        <a class="btn btn-secondary btn-sm text-nowrap"
-                           href="{% url "vehicles:drivetype_edit" drivetype.pk %}"><span
-                            class="fa fa-edit"></span> <span class="d-none d-md-inline">{% translate "Edit" %}</span></a>
-                        <a class="btn btn-secondary btn-sm text-nowrap ms-1"
-                           href="{% url "vehicles:drivetype_delete" drivetype.pk %}"><span
-                            class="fa fa-trash-alt"></span> <span class="d-none d-md-inline">{% translate "Delete" %}</span></a>
-                    </td>
+                    <th>{% translate "Title" %}</th>
+                    <th>{% translate "Action" %}</th>
                 </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                {% for drivetype in drivetype_list %}
+                    <tr>
+                        <td class="break-word">
+                            {{ drivetype }}
+                            {% if drivetype.use_for_sar %}
+                                <span class="badge text-bg-danger ms-1">{% translate "SAR" %}</span>
+                            {% endif %}
+                        </td>
+                        <td class="d-flex">
+                            <a class="btn btn-secondary btn-sm text-nowrap"
+                               href="{% url "vehicles:drivetype_edit" drivetype.pk %}">
+                                <span class="fa fa-edit"></span>
+                                <span class="d-none d-md-inline">{% translate "Edit" %}</span>
+                            </a>
+                            <a class="btn btn-secondary btn-sm text-nowrap ms-1"
+                               href="{% url "vehicles:drivetype_delete" drivetype.pk %}">
+                                <span class="fa fa-trash-alt"></span>
+                                <span class="d-none d-md-inline">{% translate "Delete" %}</span>
+                            </a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="text-body-secondary mt-2 mb-4">{% translate "No driving types configured yet." %}</p>
+    {% endif %}
+
+    <h3>{% translate "External integrations" %}</h3>
+    <p class="text-body-secondary">
+        {% translate "Optional external services for vehicle inspection lookups or vessel AIS positions. Leave empty if not used." %}
+    </p>
+    <a class="btn btn-secondary" href="{% url "vehicles:integration_create" %}">
+        <span class="fa fa-plus"></span> {% translate "Add integration" %}
+    </a>
+    {% if integration_list %}
+        <table class="table table-striped display mt-2">
+            <thead>
+                <tr>
+                    <th>{% translate "Name" %}</th>
+                    <th>{% translate "Service" %}</th>
+                    <th>{% translate "Status" %}</th>
+                    <th>{% translate "Action" %}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for integration in integration_list %}
+                    <tr>
+                        <td class="break-word">{{ integration.name }}</td>
+                        <td>{{ integration.get_service_display }}</td>
+                        <td>
+                            {% if integration.is_active %}
+                                <span class="badge text-bg-success">{% translate "Enabled" %}</span>
+                            {% else %}
+                                <span class="badge text-bg-secondary">{% translate "Disabled" %}</span>
+                            {% endif %}
+                        </td>
+                        <td class="d-flex">
+                            <a class="btn btn-secondary btn-sm text-nowrap"
+                               href="{% url "vehicles:integration_edit" integration.pk %}">
+                                <span class="fa fa-edit"></span>
+                                <span class="d-none d-md-inline">{% translate "Edit" %}</span>
+                            </a>
+                            <a class="btn btn-secondary btn-sm text-nowrap ms-1"
+                               href="{% url "vehicles:integration_delete" integration.pk %}">
+                                <span class="fa fa-trash-alt"></span>
+                                <span class="d-none d-md-inline">{% translate "Delete" %}</span>
+                            </a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="text-body-secondary mt-2">{% translate "No external integrations configured yet." %}</p>
+    {% endif %}
 {% endblock %}
