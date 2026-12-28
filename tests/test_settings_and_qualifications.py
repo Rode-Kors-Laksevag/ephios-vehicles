@@ -83,6 +83,11 @@ class VehicleSettingsAndQualificationsTests(TestCase):
         self.assertEqual(create_page.status_code, 200)
         self.assertContains(create_page, "vehicles/integration_form.js")
         self.assertNotContains(create_page, 'name="is_active"')
+        from django.contrib.staticfiles import finders
+
+        for asset in ("vehicles/vehicle_form.js", "vehicles/integration_form.js"):
+            js = open(finders.find(asset), encoding="utf-8").read()
+            self.assertIn("DOMContentLoaded", js, asset)
 
     def test_unconfigured_boat_is_startable_and_configured_vehicle_enforces_qualifications(self):
         cat = QualificationCategory.objects.create(title="Vehicles")
