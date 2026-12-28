@@ -119,6 +119,12 @@ NON_VEHICLES_NAV_PAGES = frozenset({
     "map",
     "map_positions",
     "map_settings",
+    "mapprovider_create",
+    "mapprovider_edit",
+    "mapprovider_delete",
+    "geozone_create",
+    "geozone_edit",
+    "geozone_delete",
     "settings",
     "vehicle_create",
 })
@@ -296,7 +302,8 @@ def add_settings_section(sender, request, **kwargs):
                 "label": _("Map"),
                 "url": reverse("vehicles:map_settings"),
                 "group": SETTINGS_MANAGEMENT_SECTION_KEY,
-                "active": url_name == "map_settings",
+                "active": url_name == "map_settings"
+                or url_name.startswith(("mapprovider_", "geozone_")),
             },
         ]
     if request.user.has_perm("vehicles.add_vehicle"):

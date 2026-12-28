@@ -17,7 +17,15 @@
     <div class="row g-3">
         <div class="col-lg-8">
             <div id="opendrift-status" class="fw-semibold" role="status"></div>
-            <div class="ratio ratio-4x3 mb-3"><div id="opendrift-map" class="rounded border" data-default-lat="{{ default_lat|unlocalize }}" data-default-lon="{{ default_lon|unlocalize }}" data-tiles-url="{{ tiles_url }}"></div></div>
+            {% if not has_map_providers %}
+                <div class="alert alert-warning" role="alert">
+                    {% translate "No map provider is configured yet." %}
+                    {% if request.user.is_staff %}
+                        <a class="alert-link ms-1" href="{% url "vehicles:map_settings" %}">{% translate "Configure map providers" %}</a>
+                    {% endif %}
+                </div>
+            {% endif %}
+            <div class="ratio ratio-4x3 mb-3"><div id="opendrift-map" class="rounded border"></div></div>
             <img id="opendrift-animation" class="img-fluid rounded border" alt="OpenDrift animation" hidden>
             <img id="opendrift-plot" class="img-fluid rounded border mt-3" alt="OpenDrift plot" hidden>
         </div>
@@ -73,6 +81,7 @@
             </div>
         </div>
     </div>
+    {{ map_config|json_script:"boat-map-config" }}
     <script src="{% static "vehicles/leaflet/leaflet.js" %}" defer></script>
     <script type="module" src="{% static 'vehicles/opendrift.js' %}?v=10"></script>
 {% endblock %}

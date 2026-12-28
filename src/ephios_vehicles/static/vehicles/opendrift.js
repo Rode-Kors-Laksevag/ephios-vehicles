@@ -1,3 +1,5 @@
+import {initMapLayers, readMapConfig} from "./map_layers.js";
+
 const form = document.getElementById("opendrift-form");
 const status = document.getElementById("opendrift-status");
 const messages = document.getElementById("messages");
@@ -48,10 +50,14 @@ form.addEventListener("submit", async event => {
 const field = (name) => form.elements[name];
 const lkp = document.getElementById("op-lkp");
 const mapEl = document.getElementById("opendrift-map");
-const defaultLat = Number(mapEl.dataset.defaultLat) || 59.91;
-const defaultLon = Number(mapEl.dataset.defaultLon) || 10.75;
-const map = L.map("opendrift-map").setView([+field("lat").value || defaultLat, +field("lon").value || defaultLon], 11);
-L.tileLayer(map.getContainer().dataset.tilesUrl, {attribution: "© Kartverket"}).addTo(map);
+const mapConfig = readMapConfig("boat-map-config");
+const hasFieldPos = Boolean(field("lat").value && field("lon").value);
+const hasDefaultCenter = Number.isFinite(mapConfig.default_lat) && Number.isFinite(mapConfig.default_lng);
+const initLat = hasFieldPos ? +field("lat").value : (hasDefaultCenter ? mapConfig.default_lat : 0);
+const initLon = hasFieldPos ? +field("lon").value : (hasDefaultCenter ? mapConfig.default_lng : 0);
+const initZoom = Number.isFinite(mapConfig.default_zoom) ? mapConfig.default_zoom : (hasFieldPos || hasDefaultCenter ? 11 : 2);
+const map = L.map(mapEl, {maxZoom: 22}).setView([initLat, initLon], initZoom);
+initMapLayers(map, mapConfig, {position: "topright"});
 const dot = L.marker(map.getCenter());
 
 function setLkp(latlng, typed = false) {

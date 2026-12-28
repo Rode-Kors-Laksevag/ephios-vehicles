@@ -5,6 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from math import lcm
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import requests
@@ -1533,3 +1534,154 @@ class Occurrence:
     @property
     def title(self):
         return self.event.title or (str(self.event.shift.event) if self.event.shift_id else "")
+
+
+def validate_tile_url(value):
+    url = (value or "").strip()
+    if not url or any(ch.isspace() or ch in ";'\"<>" for ch in url):
+        raise ValidationError(_("Enter a valid http(s) tile URL template without spaces or semicolons."))
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValidationError(_("Tile URL must start with http:// or https:// and include a host."))
+
+
+class MapProvider(models.Model):
+    class LayerType(models.TextChoices):
+        BASE = "base", _("Base layer")
+        OVERLAY = "overlay", _("Overlay")
+
+    name = models.CharField(
+        max_length=100,
+        unique=True,
+        verbose_name=_("Name"),
+        help_text=_("Label displayed in the map layer switcher."),
+    )
+    tile_url = models.CharField(
+        max_length=500,
+        validators=[validate_tile_url],
+        verbose_name=_("Tile URL template"),
+        help_text=_(
+            "Slippy-map tile URL template using {z}, {x}, and {y} placeholders "
+            "(for example https://example.org/tiles/{z}/{x}/{y}.png). "
+            "Its origin is added automatically to the map Content-Security-Policy."
+        ),
+    )
+    attribution = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name=_("Attribution"),
+        help_text=_("Optional attribution text shown in the map corner."),
+    )
+    layer_type = models.CharField(
+        max_length=16,
+        choices=LayerType.choices,
+        default=LayerType.BASE,
+        verbose_name=_("Layer type"),
+    )
+    subdomains = models.CharField(
+        max_length=32,
+        blank=True,
+        verbose_name=_("Subdomains"),
+        help_text=_("Optional subdomain characters if your URL contains {s} (for example abc)."),
+    )
+    min_zoom = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MaxValueValidator(22)],
+        verbose_name=_("Minimum zoom"),
+    )
+    max_zoom = models.PositiveSmallIntegerField(
+        default=18,
+        validators=[MaxValueValidator(22)],
+        verbose_name=_("Maximum zoom"),
+    )
+    is_default_map = models.BooleanField(
+        default=False,
+        verbose_name=_("Default on vehicle map"),
+        help_text=_("Use this base layer by default on the live vehicle map."),
+    )
+    is_default_boat = models.BooleanField(
+        default=False,
+        verbose_name=_("Default on boat and drift maps"),
+        help_text=_("Use this base layer by default in the boat mission planner and OpenDrift."),
+    )
+    is_active = models.BooleanField(default=True, verbose_name=_("Enabled"))
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = _("Map provider")
+        verbose_name_plural = _("Map providers")
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        super().clean()
+        if self.min_zoom > self.max_zoom:
+            raise ValidationError(
+                {"max_zoom": _("Maximum zoom must be greater than or equal to minimum zoom.")}
+            )
+        if self.layer_type != self.LayerType.BASE and (self.is_default_map or self.is_default_boat):
+            raise ValidationError(
+                _("Only base layers can be set as default map providers.")
+            )
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        if self.layer_type != self.LayerType.BASE:
+            self.is_default_map = False
+            self.is_default_boat = False
+        super().save(*args, **kwargs)
+        if self.is_default_map:
+            MapProvider.objects.exclude(pk=self.pk).filter(is_default_map=True).update(
+                is_default_map=False
+            )
+        if self.is_default_boat:
+            MapProvider.objects.exclude(pk=self.pk).filter(is_default_boat=True).update(
+                is_default_boat=False
+            )
+
+
+class Geozone(models.Model):
+    name = models.CharField(
+        max_length=100,
+        unique=True,
+        verbose_name=_("Name"),
+    )
+    latitude = models.FloatField(
+        validators=[MinValueValidator(-90.0), MaxValueValidator(90.0)],
+        verbose_name=_("Latitude"),
+        help_text=_("Center latitude in decimal degrees (between -90 and 90)."),
+    )
+    longitude = models.FloatField(
+        validators=[MinValueValidator(-180.0), MaxValueValidator(180.0)],
+        verbose_name=_("Longitude"),
+        help_text=_("Center longitude in decimal degrees (between -180 and 180)."),
+    )
+    radius_meters = models.PositiveIntegerField(
+        default=300,
+        validators=[MinValueValidator(1)],
+        verbose_name=_("Radius (meters)"),
+        help_text=_("Half-width / radius in meters around the center coordinates."),
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name=_("Enable monitoring"),
+        help_text=_("Include this zone when checking for unregistered driving and low fuel."),
+    )
+    show_on_map = models.BooleanField(
+        default=True,
+        verbose_name=_("Show on map"),
+        help_text=_("Offer this geozone as an overlay circle on the live vehicle map."),
+    )
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = _("Geozone")
+        verbose_name_plural = _("Geozones")
+
+    def __str__(self):
+        return self.name
+
+
+register_model_for_logging(MapProvider, ModelFieldsLogConfig())
+register_model_for_logging(Geozone, ModelFieldsLogConfig())

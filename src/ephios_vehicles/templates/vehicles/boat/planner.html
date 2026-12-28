@@ -24,7 +24,15 @@
                 {% endfor %}
             </div>
         </div>
-        <div id="op-map" class="flex-grow-1" data-boat="{{ boat.pk }}" data-lat="{{ position.latitude|unlocalize }}" data-lon="{{ position.longitude|unlocalize }}" data-default-lat="{{ default_lat|unlocalize }}" data-default-lon="{{ default_lon|unlocalize }}" data-tiles-url="{{ tiles_url }}" data-ships-url="{% url "vehicles:boat_ships" %}" data-mmsi="{{ boat.sender }}" data-vessels-url="{% static "vehicles/nais/" %}" data-course-label="{% translate "Kurs" %}" data-speed-label="{% translate "Fart" %}"></div>
+        {% if not has_map_providers %}
+            <div class="alert alert-warning rounded-0 mb-0" role="alert">
+                {% translate "No map provider is configured yet." %}
+                {% if request.user.is_staff %}
+                    <a class="alert-link ms-1" href="{% url "vehicles:map_settings" %}">{% translate "Configure map providers" %}</a>
+                {% endif %}
+            </div>
+        {% endif %}
+        <div id="op-map" class="flex-grow-1" data-boat="{{ boat.pk }}" data-lat="{{ position.latitude|unlocalize }}" data-lon="{{ position.longitude|unlocalize }}" data-ships-url="{% url "vehicles:boat_ships" %}" data-mmsi="{{ boat.sender }}" data-vessels-url="{% static "vehicles/nais/" %}" data-course-label="{% translate "Kurs" %}" data-speed-label="{% translate "Fart" %}"></div>
         <div class="card-footer d-flex flex-wrap align-items-center gap-2">
             <div><div class="small text-body-secondary">{% translate "Rutelengde" %}</div><div class="fs-5 fw-semibold" id="op-distance">–</div></div>
             <div class="ms-3"><div class="small text-body-secondary">{% translate "Seilingstid" %}</div><div class="fs-5 fw-semibold" id="op-duration">–</div></div>
@@ -37,6 +45,7 @@
             </div>
         </div>
     </div>
+    {{ map_config|json_script:"boat-map-config" }}
     <script src="{% static "vehicles/leaflet/leaflet.js" %}" defer></script>
     <script src="{% static "vehicles/leaflet/leaflet.textpath.js" %}" defer></script>
     <script type="module" src="{% static 'vehicles/planner.js' %}?v=7"></script>

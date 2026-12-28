@@ -5,8 +5,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from ephios.core.models import QualificationGrant
-from ephios_vehicles.models import CrewRole
+from ephios_vehicles.models import CrewRole, MapProvider
 from tests.test_boat_mode import PERMISSIONS, BoatModeTestCase
+from tests.test_map import extract_json_script
 from tests.test_positions import ais_feed
 
 SHIP = b'data: {"type":"Feature","properties":{"mmsi":257000000}}'
@@ -26,7 +27,8 @@ class PlannerTests(BoatModeTestCase):
                 page = self.client.get(self.url("boat_planner"))
                 self.assertContains(page, "Oppdragsplanlegger")
                 self.assertContains(page, 'id="op-map"')
-                self.assertIn("https://cache.kartverket.no", page["Content-Security-Policy"])
+                self.assertContains(page, "No map provider is configured yet.")
+                self.assertNotIn("kartverket.no", page["Content-Security-Policy"])
                 self.assertNotContains(page, "opendrift-form")
                 with mock.patch("ephios_vehicles.models.requests.post"):
                     self.assertEqual(
@@ -100,28 +102,40 @@ class PlannerTests(BoatModeTestCase):
         )
         self.assertRedirects(response, url)
 
-        custom_tiles = "https://tiles.example.test/{z}/{x}/{y}.png"
+        custom_tiles = "https://sea.example.test/{z}/{x}/{y}.png"
+        sea = MapProvider.objects.create(
+            name="Sea Chart",
+            tile_url=custom_tiles,
+            attribution="© Sea",
+            layer_type=MapProvider.LayerType.BASE,
+            is_default_boat=True,
+            is_active=True,
+        )
+        MapProvider.objects.create(
+            name="Land",
+            tile_url="https://land.example.test/{z}/{x}/{y}.png",
+            layer_type=MapProvider.LayerType.BASE,
+            is_default_map=True,
+            is_active=True,
+        )
         map_url = reverse("vehicles:map_settings")
         map_response = self.client.post(
             map_url,
             {
-                "map__tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-                "map__tile_attribution": "© OpenStreetMap contributors",
-                "map__sea_tile_url": custom_tiles,
                 "map__default_latitude": "60.39",
                 "map__default_longitude": "5.32",
                 "map__default_zoom": "12",
-                "map__geozone_latitude": "",
-                "map__geozone_longitude": "",
-                "map__geozone_radius_meters": "300",
             },
         )
         self.assertRedirects(map_response, map_url)
         planner = self.client.get(self.url("boat_planner"))
-        self.assertEqual(planner.context["default_lat"], 60.39)
-        self.assertEqual(planner.context["default_lon"], 5.32)
-        self.assertEqual(planner.context["tiles_url"], custom_tiles)
-        self.assertIn("https://tiles.example.test", planner["Content-Security-Policy"])
+        self.assertNotContains(planner, "No map provider is configured yet.")
+        config = extract_json_script(planner, "boat-map-config")
+        self.assertEqual(config["default_lat"], 60.39)
+        self.assertEqual(config["default_lng"], 5.32)
+        self.assertEqual(config["default_provider_id"], sea.pk)
+        self.assertIn("https://sea.example.test", planner["Content-Security-Policy"])
+        self.assertIn("https://land.example.test", planner["Content-Security-Policy"])
 
     def test_vehicle_settings_saves_booking_drive_and_crew_bindings(self):
         from dynamic_preferences.registries import global_preferences_registry

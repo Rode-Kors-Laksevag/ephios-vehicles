@@ -21,7 +21,17 @@ from ephios_vehicles.views.drive import (
     DriveEndView,
     DriveStartView,
 )
-from ephios_vehicles.views.map import MapPositionsView, MapSettingsView, MapView
+from ephios_vehicles.views.map import (
+    GeozoneCreateView,
+    GeozoneDeleteView,
+    GeozoneUpdateView,
+    MapPositionsView,
+    MapProviderCreateView,
+    MapProviderDeleteView,
+    MapProviderUpdateView,
+    MapSettingsView,
+    MapView,
+)
 from ephios_vehicles.views.opendrift import OpenDriftResultView, OpenDriftView
 from ephios_vehicles.views.planner import PlannerView, ShipsView
 from ephios_vehicles.views.radio import RadioLogView
@@ -58,6 +68,36 @@ urlpatterns = [
     path("map/", MapView.as_view(), name="map"),
     path("map/positions/", MapPositionsView.as_view(), name="map_positions"),
     path("map/settings/", MapSettingsView.as_view(), name="map_settings"),
+    path(
+        "map/settings/providers/create/",
+        MapProviderCreateView.as_view(),
+        name="mapprovider_create",
+    ),
+    path(
+        "map/settings/providers/<int:pk>/",
+        MapProviderUpdateView.as_view(),
+        name="mapprovider_edit",
+    ),
+    path(
+        "map/settings/providers/<int:pk>/delete/",
+        MapProviderDeleteView.as_view(),
+        name="mapprovider_delete",
+    ),
+    path(
+        "map/settings/geozones/create/",
+        GeozoneCreateView.as_view(),
+        name="geozone_create",
+    ),
+    path(
+        "map/settings/geozones/<int:pk>/",
+        GeozoneUpdateView.as_view(),
+        name="geozone_edit",
+    ),
+    path(
+        "map/settings/geozones/<int:pk>/delete/",
+        GeozoneDeleteView.as_view(),
+        name="geozone_delete",
+    ),
     path("vehicles/settings/", VehicleSettingsView.as_view(), name="settings"),
     path("vehicles/booking-types/", BookingTypeListView.as_view(), name="bookingtype_list"),
     path(

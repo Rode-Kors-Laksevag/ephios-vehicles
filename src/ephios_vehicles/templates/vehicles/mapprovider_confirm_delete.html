@@ -1,0 +1,20 @@
+{% extends "core/settings/settings_base.html" %}
+{% load i18n %}
+
+{% block settings_title %}
+    - {% translate "Delete map provider" %}
+{% endblock %}
+
+{% block settings_content %}
+    <h2>{% translate "Delete map provider" %}</h2>
+    <p>
+        {% blocktranslate trimmed with provider=object %}
+            Are you sure you want to delete the map provider "{{ provider }}"?
+        {% endblocktranslate %}
+    </p>
+    <form method="post">
+        {% csrf_token %}
+        <a class="btn btn-secondary" href="{% url 'vehicles:map_settings' %}">{% translate "Cancel" %}</a>
+        <button class="btn btn-danger float-end" type="submit">{% translate "Delete" %}</button>
+    </form>
+{% endblock %}

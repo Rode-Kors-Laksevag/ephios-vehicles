@@ -29,7 +29,7 @@ from ephios_vehicles.models import (
     qualified_for,
     usable_boats,
 )
-from ephios_vehicles.views.map import map_default_center, map_sea_tile_url, map_tile_origin
+from ephios_vehicles.views.map import map_config_for, map_tile_origins
 
 OTHER = VehicleLogForm.OTHER
 
@@ -61,22 +61,23 @@ class BoatActionView(BoatPermissionMixin, View):
 
 
 class BoatMapMixin(BoatPermissionMixin):
-    def _map_tiles_url(self):
-        return map_sea_tile_url()
+    @cached_property
+    def map_config(self):
+        return map_config_for("boat")
 
     def dispatch(self, request, *args, **kwargs):
-        origin = map_tile_origin(self._map_tiles_url())
+        origins = map_tile_origins(
+            [p["tile_url"] for p in self.map_config["base_layers"] + self.map_config["overlays"]]
+        )
         handler = super().dispatch
-        if origin:
-            handler = csp_update({"img-src": [origin]})(handler)
+        if origins:
+            handler = csp_update({"img-src": origins})(handler)
         return handler(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        default_lat, default_lon = map_default_center()
         return super().get_context_data(
-            default_lat=default_lat,
-            default_lon=default_lon,
-            tiles_url=self._map_tiles_url(),
+            map_config=self.map_config,
+            has_map_providers=bool(self.map_config["base_layers"]),
             **kwargs,
         )
 

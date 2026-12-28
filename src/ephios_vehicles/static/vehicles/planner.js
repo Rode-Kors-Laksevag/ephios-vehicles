@@ -1,4 +1,7 @@
+import {initMapLayers, readMapConfig} from "./map_layers.js";
+
 const element = document.getElementById("op-map");
+const mapConfig = readMapConfig("boat-map-config");
 // The planner fills the window below the header, edge to edge, on every browser: the page gets a
 // class and the card's height is measured here, not left to :has() and dvh, which older Android
 // browsers do not know.
@@ -47,10 +50,13 @@ const offset = (from, metres, bearing) => {
     const to = Math.asin(Math.sin(lat) * Math.cos(angle) + Math.cos(lat) * Math.sin(angle) * Math.cos(turn));
     return L.latLng((to * 180) / Math.PI, from.lng + (Math.atan2(Math.sin(turn) * Math.sin(angle) * Math.cos(lat), Math.cos(angle) - Math.sin(lat) * Math.sin(to)) * 180) / Math.PI);
 };
-const defaultLat = Number(element.dataset.defaultLat) || 59.91;
-const defaultLon = Number(element.dataset.defaultLon) || 10.75;
-const start = L.latLng(+element.dataset.lat || defaultLat, +element.dataset.lon || defaultLon);
-const map = L.map(element).setView(saved.view?.center ?? start, saved.view?.zoom ?? 13);
+const defaultLat = Number.isFinite(mapConfig.default_lat) ? mapConfig.default_lat : 0;
+const defaultLon = Number.isFinite(mapConfig.default_lng) ? mapConfig.default_lng : 0;
+const hasBoatPos = Boolean(element.dataset.lat && element.dataset.lon);
+const hasCenter = hasBoatPos || (Number.isFinite(mapConfig.default_lat) && Number.isFinite(mapConfig.default_lng));
+const start = L.latLng(hasBoatPos ? +element.dataset.lat : defaultLat, hasBoatPos ? +element.dataset.lon : defaultLon);
+const defaultZoom = Number.isFinite(mapConfig.default_zoom) ? mapConfig.default_zoom : (hasCenter ? 13 : 2);
+const map = L.map(element, {maxZoom: 22}).setView(saved.view?.center ?? start, saved.view?.zoom ?? defaultZoom);
 const own = L.marker(start, {icon: L.divIcon({className: "op-ship", html: `<img src="${element.dataset.vesselsUrl}vesselSAR.svg" alt="">`, iconSize: [40, 40]}), interactive: false}).addTo(map).on("move", draw);
 const tappable = L.canvas({tolerance: 12});
 const route = L.layerGroup().addTo(map);
@@ -119,7 +125,7 @@ function lock(on) {
     card.classList.toggle("op-is-locked", on);
 }
 
-L.tileLayer(element.dataset.tilesUrl, {attribution: "© Kartverket"}).addTo(map);
+initMapLayers(map, mapConfig, {position: "topright"});
 window.addEventListener("resize", () => {
     fit();
     map.invalidateSize();

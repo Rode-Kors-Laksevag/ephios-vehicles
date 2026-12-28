@@ -1,3 +1,5 @@
+import json
+import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
@@ -7,29 +9,19 @@ from django.contrib.staticfiles import finders
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone, translation
-from dynamic_preferences.registries import global_preferences_registry
 from guardian.shortcuts import assign_perm
 
 from ephios.core.forms.users import GroupForm
 from ephios.core.models import UserProfile
-from ephios_vehicles.dynamic_preferences_registry import (
-    DEFAULT_MAP_LATITUDE,
-    DEFAULT_MAP_LONGITUDE,
-    DEFAULT_MAP_TILE_ATTRIBUTION,
-    DEFAULT_MAP_TILE_URL,
-    DEFAULT_MAP_ZOOM,
-    DEFAULT_SEA_TILE_URL,
-)
-from ephios_vehicles.models import Vehicle, VehicleTracker
+from ephios_vehicles.models import Geozone, MapProvider, Vehicle, VehicleTracker
 from ephios_vehicles.receivers import report_vehicles
 from ephios_vehicles.views.map import (
     geozone,
+    map_config_for,
     map_default_center,
     map_default_zoom,
-    map_sea_tile_url,
-    map_tile_attribution,
     map_tile_origin,
-    map_tile_url,
+    map_tile_origins,
     moment,
     point,
 )
@@ -44,6 +36,13 @@ def fix(imei, recorded, latitude, longitude=10.75):
 
 def milliseconds(moment_dt):
     return round(moment_dt.timestamp() * 1000)
+
+
+def extract_json_script(response, script_id):
+    pattern = rf'<script id="{re.escape(script_id)}" type="application/json">(.*?)</script>'
+    match = re.search(pattern, response.content.decode(), re.DOTALL)
+    assert match is not None, f"Missing json_script #{script_id}"
+    return json.loads(match.group(1))
 
 
 @override_settings(SECURE_SSL_REDIRECT=False, ALLOWED_HOSTS=["testserver"])
@@ -96,6 +95,7 @@ class MapTests(TestCase):
         for asset in (
             "vehicles/map.css",
             "vehicles/map.js",
+            "vehicles/map_layers.js",
             "vehicles/leaflet/leaflet.css",
             "vehicles/leaflet/leaflet.js",
         ):
@@ -112,43 +112,17 @@ class MapTests(TestCase):
         self.assertEqual(
             point(reading), [52.52, 13.405, round(reading.recorded_at.timestamp() * 1000)]
         )
-        self.assertEqual(map_tile_url(), DEFAULT_MAP_TILE_URL)
-        self.assertEqual(map_tile_attribution(), DEFAULT_MAP_TILE_ATTRIBUTION)
-        self.assertEqual(map_sea_tile_url(), DEFAULT_SEA_TILE_URL)
-        self.assertEqual(map_default_center(), (DEFAULT_MAP_LATITUDE, DEFAULT_MAP_LONGITUDE))
-        self.assertEqual(map_default_zoom(), DEFAULT_MAP_ZOOM)
+        self.assertEqual(map_default_center(), (None, None))
+        self.assertIsNone(map_default_zoom())
         self.assertIsNone(geozone())
+        self.assertEqual(map_tile_origins(), [])
         self.assertEqual(
             map_tile_origin("https://{s}.tile.example.org/{z}/{x}/{y}.png"),
             "https://*.tile.example.org",
         )
+        self.assertEqual(map_tile_origin("javascript:alert(1)"), "")
 
-    def test_the_page_carries_the_controls_the_script_reads(self):
-        self.client.force_login(self.booker)
-        page = self.client.get(reverse("vehicles:map"))
-        hooks = [
-            'id="vehicle-map"',
-            f'data-positions-url="{reverse("vehicles:map_positions")}"',
-            f'data-tiles-url="{DEFAULT_MAP_TILE_URL}"',
-            f'data-tiles-attribution="{DEFAULT_MAP_TILE_ATTRIBUTION}"',
-            f'data-default-lat="{DEFAULT_MAP_LATITUDE}"',
-            f'data-default-lng="{DEFAULT_MAP_LONGITUDE}"',
-            f'data-default-zoom="{DEFAULT_MAP_ZOOM}"',
-            "vehicles/leaflet/leaflet.css",
-            "vehicles/leaflet/leaflet.js",
-            "vehicles/map.css",
-            "vehicles/map.js",
-            'id="vehicle-map-filter"',
-            'name="period"',
-            f'name="track" value="{self.car.pk}"',
-        ]
-        hooks += [f'<option value="{value}">' for value in ("1", "6", "24", "168")]
-        for hook in hooks:
-            self.assertContains(page, hook)
-        self.assertIn("https://tile.openstreetmap.org", page["Content-Security-Policy"])
-        self.assertNotIn("tile.openstreetmap.org", self.client.get("/")["Content-Security-Policy"])
-
-    def test_custom_map_and_geozone_preferences_via_settings_view_and_dynamic_csp(self):
+    def test_map_settings_blank_by_default(self):
         settings_url = reverse("vehicles:map_settings")
         self.client.force_login(self.viewer)
         self.assertEqual(self.client.get(settings_url).status_code, 403)
@@ -157,58 +131,337 @@ class MapTests(TestCase):
         instance_settings = self.client.get(reverse("core:settings_instance"))
         self.assertContains(instance_settings, settings_url)
 
-        post_response = self.client.post(
+        page = self.client.get(settings_url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, reverse("vehicles:mapprovider_create"))
+        self.assertContains(page, reverse("vehicles:geozone_create"))
+        self.assertContains(page, "No map providers configured")
+        self.assertContains(page, "No geozones configured")
+        self.assertNotContains(page, "tile.openstreetmap.org")
+        self.assertNotContains(page, "kartverket.no")
+        self.assertNotContains(page, "51.1657")
+
+    def test_mapprovider_crud_and_exclusive_defaults(self):
+        self.client.force_login(self.staff)
+        create_url = reverse("vehicles:mapprovider_create")
+        settings_url = reverse("vehicles:map_settings")
+
+        # Reject unsafe or malformed tile URLs
+        for bad_url in (
+            "javascript:alert(1)",
+            "data:image/png;base64,abc",
+            "https://tiles.example.test/{z}/{x}/{y}.png; script-src 'unsafe-inline'",
+            "not-a-url",
+        ):
+            bad = self.client.post(
+                create_url,
+                {
+                    "name": "Bad",
+                    "tile_url": bad_url,
+                    "layer_type": MapProvider.LayerType.BASE,
+                    "min_zoom": 0,
+                    "max_zoom": 18,
+                    "is_active": True,
+                },
+            )
+            self.assertEqual(bad.status_code, 200)
+            self.assertEqual(MapProvider.objects.count(), 0)
+
+        # Reject overlay marked as default
+        bad_overlay = self.client.post(
+            create_url,
+            {
+                "name": "Radar",
+                "tile_url": "https://radar.example.test/{z}/{x}/{y}.png",
+                "layer_type": MapProvider.LayerType.OVERLAY,
+                "min_zoom": 0,
+                "max_zoom": 18,
+                "is_default_map": True,
+                "is_active": True,
+            },
+        )
+        self.assertEqual(bad_overlay.status_code, 200)
+        self.assertEqual(MapProvider.objects.count(), 0)
+
+        # Create first base provider as default for map
+        resp1 = self.client.post(
+            create_url,
+            {
+                "name": "Topo",
+                "tile_url": "https://topo.example.test/{z}/{x}/{y}.png",
+                "attribution": "Topo Inc",
+                "layer_type": MapProvider.LayerType.BASE,
+                "subdomains": "abc",
+                "min_zoom": 2,
+                "max_zoom": 18,
+                "is_default_map": True,
+                "is_default_boat": False,
+                "is_active": True,
+            },
+        )
+        self.assertRedirects(resp1, settings_url)
+        topo = MapProvider.objects.get(name="Topo")
+        self.assertTrue(topo.is_default_map)
+
+        # Creating second base provider with is_default_map clears the first
+        resp2 = self.client.post(
+            create_url,
+            {
+                "name": "Satellite",
+                "tile_url": "https://sat.example.test/{z}/{x}/{y}.png",
+                "attribution": "Sat Co",
+                "layer_type": MapProvider.LayerType.BASE,
+                "min_zoom": 0,
+                "max_zoom": 19,
+                "is_default_map": True,
+                "is_default_boat": True,
+                "is_active": True,
+            },
+        )
+        self.assertRedirects(resp2, settings_url)
+        topo.refresh_from_db()
+        sat = MapProvider.objects.get(name="Satellite")
+        self.assertFalse(topo.is_default_map)
+        self.assertTrue(sat.is_default_map)
+        self.assertTrue(sat.is_default_boat)
+
+        # Edit provider
+        edit_url = reverse("vehicles:mapprovider_edit", args=[topo.pk])
+        edit_resp = self.client.post(
+            edit_url,
+            {
+                "name": "Topo Updated",
+                "tile_url": "https://topo.example.test/{z}/{x}/{y}.png",
+                "attribution": "Topo Inc",
+                "layer_type": MapProvider.LayerType.BASE,
+                "subdomains": "abc",
+                "min_zoom": 2,
+                "max_zoom": 18,
+                "is_default_map": False,
+                "is_default_boat": False,
+                "is_active": True,
+            },
+        )
+        self.assertRedirects(edit_resp, settings_url)
+        topo.refresh_from_db()
+        self.assertEqual(topo.name, "Topo Updated")
+
+        # Delete provider
+        del_url = reverse("vehicles:mapprovider_delete", args=[topo.pk])
+        self.assertEqual(self.client.get(del_url).status_code, 200)
+        self.assertRedirects(self.client.post(del_url), settings_url)
+        self.assertFalse(MapProvider.objects.filter(pk=topo.pk).exists())
+
+    def test_geozone_crud_and_multi_zone_query(self):
+        self.client.force_login(self.staff)
+        create_url = reverse("vehicles:geozone_create")
+        settings_url = reverse("vehicles:map_settings")
+
+        # Invalid coordinate rejected
+        invalid = self.client.post(
+            create_url,
+            {
+                "name": "Bad Zone",
+                "latitude": "999",
+                "longitude": "5.3",
+                "radius_meters": "300",
+                "is_active": True,
+                "show_on_map": True,
+            },
+        )
+        self.assertEqual(invalid.status_code, 200)
+        self.assertEqual(Geozone.objects.count(), 0)
+
+        # Create two geozones (one active, one inactive)
+        self.assertRedirects(
+            self.client.post(
+                create_url,
+                {
+                    "name": "Main Station",
+                    "latitude": "60.387",
+                    "longitude": "5.298",
+                    "radius_meters": "500",
+                    "is_active": True,
+                    "show_on_map": True,
+                },
+            ),
+            settings_url,
+        )
+        self.assertRedirects(
+            self.client.post(
+                create_url,
+                {
+                    "name": "North Boathouse",
+                    "latitude": "60.500",
+                    "longitude": "5.400",
+                    "radius_meters": "400",
+                    "is_active": False,
+                    "show_on_map": True,
+                },
+            ),
+            settings_url,
+        )
+        main = Geozone.objects.get(name="Main Station")
+        boathouse = Geozone.objects.get(name="North Boathouse")
+
+        now = timezone.now()
+        at_main = fix("111111111111111", now, 60.387, 5.298)
+        at_boathouse = fix("222222222222222", now, 60.500, 5.400)
+        away = fix("333333333333333", now, 61.0, 6.0)
+
+        zone_q = geozone()
+        self.assertIsNotNone(zone_q)
+        matched = set(VehicleTracker.objects.filter(zone_q).values_list("pk", flat=True))
+        self.assertEqual(matched, {at_main.pk})
+
+        # Activate second geozone via edit -> both stations match
+        self.assertRedirects(
+            self.client.post(
+                reverse("vehicles:geozone_edit", args=[boathouse.pk]),
+                {
+                    "name": "North Boathouse",
+                    "latitude": "60.500",
+                    "longitude": "5.400",
+                    "radius_meters": "400",
+                    "is_active": True,
+                    "show_on_map": True,
+                },
+            ),
+            settings_url,
+        )
+        matched = set(VehicleTracker.objects.filter(geozone()).values_list("pk", flat=True))
+        self.assertEqual(matched, {at_main.pk, at_boathouse.pk})
+        self.assertNotIn(away.pk, matched)
+
+        # Delete both -> geozone() returns None
+        self.assertRedirects(
+            self.client.post(reverse("vehicles:geozone_delete", args=[main.pk])), settings_url
+        )
+        self.assertRedirects(
+            self.client.post(reverse("vehicles:geozone_delete", args=[boathouse.pk])), settings_url
+        )
+        self.assertIsNone(geozone())
+
+    def test_default_map_view_optional_and_validated(self):
+        self.client.force_login(self.staff)
+        settings_url = reverse("vehicles:map_settings")
+
+        resp = self.client.post(
             settings_url,
             {
-                "map__tile_url": (
-                    "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png"
-                ),
-                "map__tile_attribution": "© Kartverket",
-                "map__sea_tile_url": "https://sea.example.org/{z}/{x}/{y}.png",
                 "map__default_latitude": "59.9139",
                 "map__default_longitude": "10.7522",
                 "map__default_zoom": "10",
-                "map__geozone_latitude": "60.387",
-                "map__geozone_longitude": "5.298",
-                "map__geozone_radius_meters": "500",
             },
         )
-        self.assertRedirects(post_response, settings_url)
-        self.assertEqual(map_sea_tile_url(), "https://sea.example.org/{z}/{x}/{y}.png")
-        self.assertIsNotNone(geozone())
+        self.assertRedirects(resp, settings_url)
+        self.assertEqual(map_default_center(), (59.9139, 10.7522))
+        self.assertEqual(map_default_zoom(), 10)
 
-        invalid_response = self.client.post(
+        # Invalid values rejected and previous values kept
+        invalid = self.client.post(
             settings_url,
             {
-                "map__tile_url": "https://tiles.example.org/{z}/{x}/{y}.png",
-                "map__tile_attribution": "",
-                "map__sea_tile_url": "",
                 "map__default_latitude": "999",
                 "map__default_longitude": "10.0",
-                "map__default_zoom": "25",
-                "map__geozone_latitude": "999",
-                "map__geozone_longitude": "5.298",
-                "map__geozone_radius_meters": "300",
+                "map__default_zoom": "99",
             },
         )
-        self.assertEqual(invalid_response.status_code, 200)
+        self.assertEqual(invalid.status_code, 200)
         self.assertEqual(map_default_zoom(), 10)
+
+        # Clearing back to blank works
+        cleared = self.client.post(
+            settings_url,
+            {
+                "map__default_latitude": "",
+                "map__default_longitude": "",
+                "map__default_zoom": "",
+            },
+        )
+        self.assertRedirects(cleared, settings_url)
+        self.assertEqual(map_default_center(), (None, None))
+        self.assertIsNone(map_default_zoom())
+
+    def test_map_unconfigured_shows_setup_notice(self):
+        # Even with an overlay-only provider, there are 0 active base layers -> unconfigured
+        MapProvider.objects.create(
+            name="Overlay Only",
+            tile_url="https://overlay.example.test/{z}/{x}/{y}.png",
+            layer_type=MapProvider.LayerType.OVERLAY,
+            is_active=True,
+        )
+
+        self.client.force_login(self.booker)
+        page = self.client.get(reverse("vehicles:map"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "No map provider is configured")
+        self.assertNotContains(page, reverse("vehicles:map_settings"))
+        self.assertNotContains(page, 'id="vehicle-map"')
+        self.assertNotIn("tile.openstreetmap.org", page["Content-Security-Policy"])
+
+        # Staff user with map permission gets a direct link to Settings -> Map
+        assign_perm("vehicles.view_position_vehicle", self.staff)
+        self.client.force_login(self.staff)
+        staff_page = self.client.get(reverse("vehicles:map"))
+        self.assertContains(staff_page, reverse("vehicles:map_settings"))
+
+    def test_map_multi_provider_csp_and_fallback(self):
+        base1 = MapProvider.objects.create(
+            name="Topo",
+            tile_url="https://{s}.topo.example.test/{z}/{x}/{y}.png",
+            attribution="© Topo",
+            layer_type=MapProvider.LayerType.BASE,
+            subdomains="abc",
+            min_zoom=3,
+            max_zoom=18,
+            is_default_map=True,
+            is_active=True,
+        )
+        base2 = MapProvider.objects.create(
+            name="Photo",
+            tile_url="https://photo.example.test/{z}/{x}/{y}.png",
+            attribution="© Photo",
+            layer_type=MapProvider.LayerType.BASE,
+            is_active=True,
+        )
+        MapProvider.objects.create(
+            name="Weather",
+            tile_url="https://weather.example.test/{z}/{x}/{y}.png",
+            layer_type=MapProvider.LayerType.OVERLAY,
+            is_active=True,
+        )
+        Geozone.objects.create(
+            name="Base", latitude=60.387, longitude=5.298, radius_meters=500, show_on_map=True
+        )
+        Geozone.objects.create(
+            name="Hidden", latitude=60.4, longitude=5.3, radius_meters=200, show_on_map=False
+        )
 
         self.client.force_login(self.booker)
         with translation.override("de"):
             page = self.client.get(reverse("vehicles:map"))
-            self.assertContains(page, 'data-tiles-url="https://cache.kartverket.no/')
-            self.assertContains(page, 'data-tiles-attribution="© Kartverket"')
-            self.assertContains(page, 'data-default-lat="59.9139"')
-            self.assertContains(page, 'data-default-lng="10.7522"')
-            self.assertContains(page, 'data-default-zoom="10"')
-            self.assertIn("https://cache.kartverket.no", page["Content-Security-Policy"])
-            self.assertNotIn("tile.openstreetmap.org", page["Content-Security-Policy"])
+        self.assertContains(page, 'id="vehicle-map"')
+        self.assertContains(page, f'data-positions-url="{reverse("vehicles:map_positions")}"')
+        self.assertContains(page, f'name="track" value="{self.car.pk}"')
+        self.assertIn("https://*.topo.example.test", page["Content-Security-Policy"])
+        self.assertIn("https://photo.example.test", page["Content-Security-Policy"])
+        self.assertIn("https://weather.example.test", page["Content-Security-Policy"])
+        self.assertNotIn("topo.example.test", self.client.get("/")["Content-Security-Policy"])
 
-        preferences = global_preferences_registry.manager()
-        preferences["map__tile_url"] = "https://{s}.tiles.example.test/{z}/{x}/{y}.png"
-        page = self.client.get(reverse("vehicles:map"))
-        self.assertIn("https://*.tiles.example.test", page["Content-Security-Policy"])
+        config = extract_json_script(page, "vehicle-map-config")
+        self.assertEqual(config["default_provider_id"], base1.pk)
+        self.assertEqual([p["name"] for p in config["base_layers"]], ["Photo", "Topo"])
+        self.assertEqual([p["name"] for p in config["overlays"]], ["Weather"])
+        self.assertEqual(len(config["geozones"]), 1)
+        self.assertEqual(config["geozones"][0]["name"], "Base")
+
+        # Deactivating default base provider falls back to remaining active base provider
+        base1.is_active = False
+        base1.save(update_fields=["is_active"])
+        fallback_config = map_config_for("map")
+        self.assertEqual(fallback_config["default_provider_id"], base2.pk)
+        self.assertEqual([p["id"] for p in fallback_config["base_layers"]], [base2.pk])
 
     def test_the_feed_has_each_visible_vehicles_position_and_track(self):
         now = timezone.now()
@@ -258,6 +511,12 @@ class MapTests(TestCase):
             self.assertEqual(self.track(**{"from": value}), [60.3])
 
     def test_where_a_vehicle_is_asks_its_own_permission(self):
+        MapProvider.objects.create(
+            name="Base",
+            tile_url="https://tiles.example.test/{z}/{x}/{y}.png",
+            layer_type=MapProvider.LayerType.BASE,
+            is_active=True,
+        )
         self.assertEqual(self.client.get(reverse("vehicles:map")).status_code, 302)
 
         self.client.force_login(self.viewer)
@@ -275,6 +534,12 @@ class MapTests(TestCase):
         self.assertEqual(set(self.feed()["positions"]), self.every_vehicle())
 
     def test_a_vehicle_name_is_text_on_the_page(self):
+        MapProvider.objects.create(
+            name="Base",
+            tile_url="https://tiles.example.test/{z}/{x}/{y}.png",
+            layer_type=MapProvider.LayerType.BASE,
+            is_active=True,
+        )
         self.car.name = "<b>Unit 51</b>"
         self.car.save(update_fields=["name"])
         self.client.force_login(self.booker)
