@@ -37,10 +37,6 @@ from ephios_vehicles.views.planner import PlannerView, ShipsView
 from ephios_vehicles.views.radio import RadioLogView
 from ephios_vehicles.views.settings import (
     VehicleDeviationCategoryView,
-    VehicleIntegrationCreateView,
-    VehicleIntegrationDeleteView,
-    VehicleIntegrationListView,
-    VehicleIntegrationUpdateView,
     VehicleSettingsView,
 )
 from ephios_vehicles.views.types import (
@@ -110,26 +106,6 @@ urlpatterns = [
         "vehicles/settings/deviation-category/",
         VehicleDeviationCategoryView.as_view(),
         name="set_deviation_category",
-    ),
-    path(
-        "vehicles/services/",
-        VehicleIntegrationListView.as_view(),
-        name="integration_list",
-    ),
-    path(
-        "vehicles/services/create/",
-        VehicleIntegrationCreateView.as_view(),
-        name="integration_create",
-    ),
-    path(
-        "vehicles/services/<int:pk>/",
-        VehicleIntegrationUpdateView.as_view(),
-        name="integration_edit",
-    ),
-    path(
-        "vehicles/services/<int:pk>/delete/",
-        VehicleIntegrationDeleteView.as_view(),
-        name="integration_delete",
     ),
     path("vehicles/booking-types/", BookingTypeListView.as_view(), name="bookingtype_list"),
     path(

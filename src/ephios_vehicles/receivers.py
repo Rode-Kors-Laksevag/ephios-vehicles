@@ -127,10 +127,6 @@ NON_VEHICLES_NAV_PAGES = frozenset({
     "geozone_edit",
     "geozone_delete",
     "settings",
-    "integration_list",
-    "integration_create",
-    "integration_edit",
-    "integration_delete",
     "set_deviation_category",
     "vehicle_create",
 })
@@ -303,12 +299,6 @@ def add_settings_section(sender, request, **kwargs):
                 "url": reverse("vehicles:bookingtype_list"),
                 "group": SETTINGS_MANAGEMENT_SECTION_KEY,
                 "active": url_name.startswith("bookingtype"),
-            },
-            {
-                "label": _("External services"),
-                "url": reverse("vehicles:integration_list"),
-                "group": SETTINGS_MANAGEMENT_SECTION_KEY,
-                "active": url_name.startswith("integration_"),
             },
             {
                 "label": _("Map"),

@@ -92,8 +92,8 @@ class PlannerTests(BoatModeTestCase):
         self.assertNotContains(page, "map_tiles_url")
         self.assertNotContains(page, "map_default_latitude")
         self.assertNotContains(page, "custom_services__inspection_api_key")
-        self.assertNotContains(page, reverse("vehicles:integration_create"))
-        self.assertContains(page, reverse("vehicles:integration_list"))
+        self.assertNotContains(page, "External integrations")
+        self.assertNotContains(page, "External services")
 
         custom_tiles = "https://sea.example.test/{z}/{x}/{y}.png"
         sea = MapProvider.objects.create(

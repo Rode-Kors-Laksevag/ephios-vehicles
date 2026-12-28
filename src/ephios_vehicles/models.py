@@ -30,6 +30,7 @@ from recurrence.fields import RecurrenceField
 
 from ephios.core.models import Qualification, QualificationGrant, Shift, UserProfile
 from ephios.core.services.qualification import QualificationUniverse
+from ephios.core.signals import provide_dynamic_settings
 from ephios.extra.database import OF_SELF
 from ephios.extra.permissions import get_groups_with_perms
 from ephios.modellogging.log import (
@@ -58,32 +59,21 @@ LATEST_URL = "https://live.ais.barentswatch.no/live/v1/latest/combined"
 STREAM_URL = "https://live.ais.barentswatch.no/live/v1/sse/combined"
 
 
+def _dynamic_setting(name):
+    for __, result in provide_dynamic_settings.send(None, name=name):
+        if result is not None:
+            return str(result).strip()
+    return ""
+
+
 def get_inspection_api_key():
-    key = (
-        VehicleIntegration.objects.filter(service=VehicleIntegration.Service.STATENS_VEGVESEN)
-        .exclude(api_key="")
-        .values_list("api_key", flat=True)
-        .first()
-    )
-    if key:
-        return key
-    return global_preferences_registry.manager().get(
-        "custom_services__inspection_api_key", no_cache=True
-    )
+    return _dynamic_setting("INSPECTION_API_KEY")
 
 
 def get_barentswatch_credentials():
-    integration = (
-        VehicleIntegration.objects.filter(service=VehicleIntegration.Service.BARENTSWATCH_AIS)
-        .exclude(client_id="")
-        .first()
-    )
-    if integration is not None:
-        return integration.client_id, integration.client_secret
-    preferences = global_preferences_registry.manager()
     return (
-        preferences.get("custom_services__barentswatch_client_id", no_cache=True),
-        preferences.get("custom_services__barentswatch_client_secret", no_cache=True),
+        _dynamic_setting("BARENTSWATCH_CLIENT_ID"),
+        _dynamic_setting("BARENTSWATCH_CLIENT_SECRET"),
     )
 
 
@@ -1818,76 +1808,5 @@ class Geozone(models.Model):
         return self.name
 
 
-class VehicleIntegration(models.Model):
-    class Service(models.TextChoices):
-        STATENS_VEGVESEN = "statens_vegvesen", _("Statens vegvesen (EU-kontroll)")
-        BARENTSWATCH_AIS = "barentswatch_ais", _("BarentsWatch AIS")
-
-    name = models.CharField(
-        max_length=100,
-        unique=True,
-        verbose_name=_("Name"),
-        help_text=_("Internal label for this integration."),
-    )
-    service = models.CharField(
-        max_length=32,
-        choices=Service.choices,
-        verbose_name=_("Service"),
-    )
-    api_key = models.CharField(
-        max_length=255,
-        blank=True,
-        verbose_name=_("API key"),
-        help_text=_("Required for Statens vegvesen (EU-kontroll)."),
-    )
-    client_id = models.CharField(
-        max_length=255,
-        blank=True,
-        verbose_name=_("Client ID"),
-        help_text=_("Required for BarentsWatch AIS."),
-    )
-    client_secret = models.CharField(
-        max_length=255,
-        blank=True,
-        verbose_name=_("Client secret"),
-        help_text=_("Required for BarentsWatch AIS."),
-    )
-
-    class Meta:
-        ordering = ["name"]
-        verbose_name = _("External service")
-        verbose_name_plural = _("External services")
-
-    def __str__(self):
-        return self.name
-
-    def clean(self):
-        super().clean()
-        if self.service == self.Service.STATENS_VEGVESEN and not self.api_key.strip():
-            raise ValidationError(
-                {"api_key": _("An API key is required for Statens vegvesen.")}
-            )
-        if self.service == self.Service.BARENTSWATCH_AIS:
-            errors = {}
-            if not self.client_id.strip():
-                errors["client_id"] = _("A client ID is required for BarentsWatch AIS.")
-            if not self.client_secret.strip():
-                errors["client_secret"] = _("A client secret is required for BarentsWatch AIS.")
-            if errors:
-                raise ValidationError(errors)
-
-    def save(self, *args, **kwargs):
-        if self.service == self.Service.STATENS_VEGVESEN:
-            self.client_id = ""
-            self.client_secret = ""
-        elif self.service == self.Service.BARENTSWATCH_AIS:
-            self.api_key = ""
-        super().save(*args, **kwargs)
-
-
 register_model_for_logging(MapProvider, ModelFieldsLogConfig())
 register_model_for_logging(Geozone, ModelFieldsLogConfig())
-register_model_for_logging(
-    VehicleIntegration,
-    ModelFieldsLogConfig(unlogged_fields={"id"}, redacted_fields={"api_key", "client_secret"}),
-)

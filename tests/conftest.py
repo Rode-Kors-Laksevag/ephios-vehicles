@@ -16,8 +16,24 @@ from dynamic_preferences.registries import global_preferences_registry
 from guardian.shortcuts import assign_perm, remove_perm
 
 from ephios.core.models import Event, EventType, Shift, UserProfile
+from ephios.core.signals import provide_dynamic_settings
 from ephios_vehicles.models import Booking, BookingType, DriveType, Vehicle, VehicleBooking
 from ephios_vehicles.views.drive import DriveEndView
+
+
+@contextmanager
+def provide_credentials(**values):
+    """Temporarily provide external service credentials via stock provide_dynamic_settings."""
+
+    def receiver(sender, name, **kwargs):
+        return values.get(name)
+
+    receiver.__module__ = "ephios_vehicles.receivers"
+    provide_dynamic_settings.connect(receiver, weak=False)
+    try:
+        yield values
+    finally:
+        provide_dynamic_settings.disconnect(receiver)
 
 
 def grant(group, *permissions):

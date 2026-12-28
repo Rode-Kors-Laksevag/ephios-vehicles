@@ -22,7 +22,7 @@ from ephios_vehicles.models import (
 )
 from ephios_vehicles.notifications import VehicleInspectionNotification
 from ephios_vehicles.views.drive import BookingSwitchDriverView
-from tests.conftest import enable_vehicles_plugin, seed_default_types
+from tests.conftest import enable_vehicles_plugin, provide_credentials, seed_default_types
 
 
 @override_settings(SECURE_SSL_REDIRECT=False, ALLOWED_HOSTS=["testserver"])
@@ -181,7 +181,7 @@ class ScopedAccessTests(TestCase):
 
     def test_scoped_inspection_notice_opens_booking_and_survives_deleted_vehicle(self):
         self.addCleanup(cache.clear)
-        global_preferences_registry.manager()["custom_services__inspection_api_key"] = "test-key"
+        self.enterContext(provide_credentials(INSPECTION_API_KEY="test-key"))
         assign_perm("vehicles.change_booking", self.user)
         assign_perm("vehicles.view_booking", self.user)
         with patch(

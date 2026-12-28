@@ -8,12 +8,10 @@ from django.db import IntegrityError, transaction
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
-from dynamic_preferences.registries import global_preferences_registry
-
 from ephios.core.signals import periodic_signal
 from ephios_vehicles.models import Vehicle, VehicleLog, VehicleTracker
 from ephios_vehicles.receivers import store_vessel_positions
-from tests.conftest import VehicleTestCase
+from tests.conftest import VehicleTestCase, provide_credentials
 
 
 def ais_feed(*features, broadcast="2026-09-22T14:47:24+00:00"):
@@ -33,8 +31,9 @@ def ais_feed(*features, broadcast="2026-09-22T14:47:24+00:00"):
         "https://live.ais.barentswatch.no/live/v1/latest/combined": reports,
     }
     stack = ExitStack()
-    global_preferences_registry.manager()["custom_services__barentswatch_client_id"] = "client"
-    global_preferences_registry.manager()["custom_services__barentswatch_client_secret"] = "secret"
+    stack.enter_context(
+        provide_credentials(BARENTSWATCH_CLIENT_ID="client", BARENTSWATCH_CLIENT_SECRET="secret")
+    )
     stack.callback(cache.clear)
     stack.enter_context(
         mock.patch(

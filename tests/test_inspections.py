@@ -9,13 +9,18 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
-from dynamic_preferences.models import GlobalPreferenceModel
 from dynamic_preferences.registries import global_preferences_registry
 
 from ephios.core.models import Notification, UserProfile
 from ephios_vehicles.models import Booking, BookingType, Vehicle
 from ephios_vehicles.receivers import update_due_inspections
-from tests.conftest import VehicleTestCase, enable_vehicles_plugin, grant, seed_default_types
+from tests.conftest import (
+    VehicleTestCase,
+    enable_vehicles_plugin,
+    grant,
+    provide_credentials,
+    seed_default_types,
+)
 
 
 def vegvesen(deadline):
@@ -35,7 +40,7 @@ class InspectionIdentityTests(TestCase):
         enable_vehicles_plugin()
         seed_default_types()
         self.addCleanup(cache.clear)
-        global_preferences_registry.manager()["custom_services__inspection_api_key"] = "test-key"
+        self.enterContext(provide_credentials(INSPECTION_API_KEY="test-key"))
         self.vehicle = Vehicle.objects.create(name="Car", registration="AB12345")
         self.deadline = timezone.localdate() + timedelta(days=30)
 
@@ -117,20 +122,18 @@ class InspectionLookupTests(VehicleTestCase):
         lookup.assert_not_called()
         self.assertEqual(preferences["internal__vehicles_last_inspection_lookup"], last_lookup)
 
-    def test_a_key_changed_in_the_database_is_used_at_once(self):
+    def test_a_key_changed_via_dynamic_settings_is_used_at_once(self):
         self.addCleanup(cache.clear)
-        global_preferences_registry.manager()["custom_services__inspection_api_key"] = "old-key"
-        GlobalPreferenceModel.objects.filter(
-            section="custom_services", name="inspection_api_key"
-        ).update(raw_value="new-key")
         self.car.registration = "EK12345"
-        with vegvesen(timezone.localdate()) as lookup:
-            self.car.update_inspection()
+        with provide_credentials(INSPECTION_API_KEY="old-key") as creds:
+            creds["INSPECTION_API_KEY"] = "new-key"
+            with vegvesen(timezone.localdate()) as lookup:
+                self.car.update_inspection()
         self.assertEqual(lookup.call_args.kwargs["headers"]["SVV-Authorization"], "Apikey new-key")
 
     def test_eu_kontroll_follows_statens_vegvesen(self):
         self.addCleanup(cache.clear)
-        global_preferences_registry.manager()["custom_services__inspection_api_key"] = "test-key"
+        self.enterContext(provide_credentials(INSPECTION_API_KEY="test-key"))
         manager = UserProfile.objects.create(email="manager@example.test", display_name="Manager")
         group = Group.objects.create(name="Managers")
         grant(
