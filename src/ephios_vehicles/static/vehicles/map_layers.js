@@ -1,3 +1,13 @@
+function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+    }[ch]));
+}
+
 export function readMapConfig(scriptId) {
     const node = document.getElementById(scriptId);
     if (!node) {
@@ -28,7 +38,7 @@ export function readMapConfig(scriptId) {
 
 function buildTileLayer(provider) {
     const options = {
-        attribution: provider.attribution || "",
+        attribution: escapeHtml(provider.attribution || ""),
         minZoom: Number.isFinite(provider.min_zoom) ? provider.min_zoom : 0,
         maxZoom: Number.isFinite(provider.max_zoom) ? provider.max_zoom : 18,
     };
@@ -45,7 +55,7 @@ export function initMapLayers(map, config, {position = "topleft", geozoneLabel =
 
     for (const provider of config.base_layers ?? []) {
         const layer = buildTileLayer(provider);
-        baseLayers[provider.name] = layer;
+        baseLayers[escapeHtml(provider.name)] = layer;
         if (provider.id === config.default_provider_id || !defaultLayer) {
             defaultLayer = layer;
         }
@@ -55,23 +65,25 @@ export function initMapLayers(map, config, {position = "topleft", geozoneLabel =
     }
 
     for (const provider of config.overlays ?? []) {
-        overlays[provider.name] = buildTileLayer(provider);
+        overlays[escapeHtml(provider.name)] = buildTileLayer(provider);
     }
 
     const geozones = config.geozones ?? [];
     if (geozones.length) {
         const group = L.layerGroup(
-            geozones.map((zone) =>
-                L.circle([zone.latitude, zone.longitude], {
+            geozones.map((zone) => {
+                const tip = document.createElement("span");
+                tip.textContent = zone.name;
+                return L.circle([zone.latitude, zone.longitude], {
                     radius: zone.radius_meters,
                     color: "#0d6efd",
                     weight: 2,
                     fillOpacity: 0.1,
-                }).bindTooltip(zone.name)
-            )
+                }).bindTooltip(tip);
+            })
         );
         group.addTo(map);
-        overlays[geozoneLabel] = group;
+        overlays[escapeHtml(geozoneLabel)] = group;
     }
 
     const baseCount = Object.keys(baseLayers).length;

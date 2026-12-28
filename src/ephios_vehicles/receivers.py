@@ -401,7 +401,7 @@ def homepage_sar_shortcut(sender, request, **kwargs):
     dispatch_uid="ephios_vehicles.receivers.deviation_settings",
 )
 def deviation_settings(sender, request, **kwargs):
-    if not request.user.has_perm("deviations.change_deviationtype"):
+    if not request.user.has_perm("deviations.change_deviation"):
         return ""
     models = _get_deviation_models()
     if models is None:

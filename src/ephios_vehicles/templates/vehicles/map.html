@@ -32,7 +32,7 @@
         </div>
         {{ map_config|json_script:"vehicle-map-config" }}
         <script src="{% static 'vehicles/leaflet/leaflet.js' %}" defer></script>
-        <script type="module" src="{% static 'vehicles/map.js' %}"></script>
+        <script type="module" src="{% static 'vehicles/map.js' %}?v=2"></script>
     {% else %}
         <div class="alert alert-info" role="alert">
             <p class="mb-0">

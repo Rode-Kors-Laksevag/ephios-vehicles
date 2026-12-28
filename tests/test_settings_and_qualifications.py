@@ -113,9 +113,15 @@ class VehicleSettingsAndQualificationsTests(TestCase):
         open_boat = Vehicle.objects.create(name="Open Dinghy", type=Vehicle.BOAT)
         self.assertIn(open_boat, Vehicle.objects.startable_by(self.other))
 
-        # Vehicle edit form exposes qualification fields and saves them
+        # Vehicle create and edit forms expose sectioned qualification fields and boat toggle
+        assign_perm("vehicles.add_vehicle", self.staff)
         assign_perm("vehicles.change_vehicle", self.staff)
         self.client.force_login(self.staff)
+        create_page = self.client.get(reverse("vehicles:vehicle_create"))
+        self.assertEqual(create_page.status_code, 200)
+        self.assertContains(create_page, 'id="boat-qualifications-section"')
+        self.assertContains(create_page, "vehicles/vehicle_form.js")
+        self.assertContains(create_page, 'name="required_qualifications"')
         edit_url = reverse("vehicles:vehicle_edit", args=[open_boat.pk])
         edit_page = self.client.get(edit_url)
         self.assertContains(edit_page, 'name="required_qualifications"')

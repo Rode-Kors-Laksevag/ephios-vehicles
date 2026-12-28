@@ -122,6 +122,7 @@ class PlannerTests(BoatModeTestCase):
         self.assertRedirects(map_response, map_url)
         planner = self.client.get(self.url("boat_planner"))
         self.assertNotContains(planner, "No map provider is configured yet.")
+        self.assertContains(planner, "planner.js?v=8")
         config = extract_json_script(planner, "boat-map-config")
         self.assertEqual(config["default_lat"], 60.39)
         self.assertEqual(config["default_lng"], 5.32)

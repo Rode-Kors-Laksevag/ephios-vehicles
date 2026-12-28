@@ -1694,11 +1694,25 @@ class Occurrence:
 
 def validate_tile_url(value):
     url = (value or "").strip()
-    if not url or any(ch.isspace() or ch in ";'\"<>" for ch in url):
-        raise ValidationError(_("Enter a valid http(s) tile URL template without spaces or semicolons."))
+    if not url or any(ch.isspace() or ch in ";,'\"<>" for ch in url):
+        raise ValidationError(
+            _("Enter a valid http(s) tile URL template without spaces, commas, or semicolons.")
+        )
     parsed = urlsplit(url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise ValidationError(_("Tile URL must start with http:// or https:// and include a host."))
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise ValidationError(_("Tile URL must not include embedded credentials."))
+    host = parsed.hostname or ""
+    if not host:
+        raise ValidationError(_("Tile URL must include a valid host."))
+    if "{s}" in host:
+        if not host.startswith("{s}.") or "{s}" in host[4:] or not host[4:].strip("."):
+            raise ValidationError(
+                _("Subdomain placeholder {s} is only allowed as the leftmost host label (for example {s}.example.org).")
+            )
+    if "{" in host.replace("{s}", "") or "}" in host.replace("{s}", ""):
+        raise ValidationError(_("Host contains unsupported placeholder syntax."))
 
 
 class MapProvider(models.Model):

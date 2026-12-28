@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% load crispy_forms_filters %}
 {% load i18n %}
 {% load static %}
 
@@ -38,33 +37,7 @@
     {% endif %}
     <form method="post" enctype="multipart/form-data" class="mb-3">
         {% csrf_token %}
-        {{ form|as_crispy_errors }}
-        {{ form.name|as_crispy_field }}
-        {{ form.type|as_crispy_field }}
-
-        <hr class="border border-secondary border-dark opacity-75">
-        <h2>{% translate "Technical" %}</h2>
-        {{ form.registration|as_crispy_field }}
-        {{ form.model|as_crispy_field }}
-        {{ form.mileage|as_crispy_field }}
-        {{ form.fuel|as_crispy_field }}
-        {{ form.fuel_limit|as_crispy_field }}
-
-        <hr class="border border-secondary border-dark opacity-75">
-        <h2>{% translate "Qualifications" %}</h2>
-        {{ form.required_qualifications|as_crispy_field }}
-        <div id="boat-qualifications-section"{% if form.type.value != "boat" %} hidden{% endif %}>
-            {{ form.captain_qualification|as_crispy_field }}
-            {{ form.second_in_command_qualification|as_crispy_field }}
-            {{ form.deckhand_qualification|as_crispy_field }}
-        </div>
-
-        <hr class="border border-secondary border-dark opacity-75">
-        <h2>{% translate "Other" %}</h2>
-        {{ form.sender|as_crispy_field }}
-        {{ form.photo|as_crispy_field }}
-
-        <hr class="border border-secondary border-dark opacity-75">
+        {% include "vehicles/fragments/vehicle_form_fields.html" %}
         <a role="button" class="btn btn-secondary" href="{% url "vehicles:vehicle_list" %}">{% translate "Back" %}</a>
         {% if object and perms.vehicles.delete_vehicle %}
             <a role="button" class="btn btn-danger" href="{% url "vehicles:vehicle_delete" object.pk %}"><span

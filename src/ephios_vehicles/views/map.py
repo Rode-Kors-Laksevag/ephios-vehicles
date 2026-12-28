@@ -65,12 +65,29 @@ def map_default_zoom():
 
 def map_tile_origin(url):
     text = (url or "").strip()
-    if not text or any(ch.isspace() or ch in ";'\"<>" for ch in text):
+    if not text or any(ch.isspace() or ch in ";,'\"<>" for ch in text):
         return ""
     parsed = urlsplit(text)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         return ""
-    netloc = parsed.netloc.replace("{s}", "*")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        return ""
+    host = parsed.hostname or ""
+    if not host:
+        return ""
+    if "{s}" in host:
+        if not host.startswith("{s}.") or "{s}" in host[4:] or not host[4:].strip("."):
+            return ""
+        csp_host = f"*.{host[4:]}"
+    else:
+        csp_host = host
+    if "{" in csp_host or "}" in csp_host:
+        return ""
+    try:
+        port = parsed.port
+    except ValueError:
+        return ""
+    netloc = f"{csp_host}:{port}" if port is not None else csp_host
     return f"{parsed.scheme}://{netloc}"
 
 

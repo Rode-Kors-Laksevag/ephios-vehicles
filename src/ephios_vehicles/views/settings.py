@@ -87,7 +87,7 @@ class VehicleDeviationCategoryForm(forms.Form):
 
 
 class VehicleDeviationCategoryView(CustomPermissionRequiredMixin, View):
-    permission_required = "deviations.change_deviationtype"
+    permission_required = "deviations.change_deviation"
     accept_object_perms = False
     http_method_names = ["post"]
 

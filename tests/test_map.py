@@ -121,6 +121,9 @@ class MapTests(TestCase):
             "https://*.tile.example.org",
         )
         self.assertEqual(map_tile_origin("javascript:alert(1)"), "")
+        layers_js = open(finders.find("vehicles/map_layers.js"), encoding="utf-8").read()
+        self.assertIn("escapeHtml", layers_js)
+        self.assertIn("textContent = zone.name", layers_js)
 
     def test_map_settings_blank_by_default(self):
         settings_url = reverse("vehicles:map_settings")
@@ -151,6 +154,10 @@ class MapTests(TestCase):
             "javascript:alert(1)",
             "data:image/png;base64,abc",
             "https://tiles.example.test/{z}/{x}/{y}.png; script-src 'unsafe-inline'",
+            "https://a.example.test,b.test/{z}/{x}/{y}.png",
+            "https://{s}/{z}/{x}/{y}.png",
+            "https://user:pass@tiles.example.test/{z}/{x}/{y}.png",
+            "https://a{s}.example.test/{z}/{x}/{y}.png",
             "not-a-url",
         ):
             bad = self.client.post(
@@ -164,8 +171,9 @@ class MapTests(TestCase):
                     "is_active": True,
                 },
             )
-            self.assertEqual(bad.status_code, 200)
-            self.assertEqual(MapProvider.objects.count(), 0)
+            self.assertEqual(bad.status_code, 200, bad_url)
+            self.assertEqual(MapProvider.objects.count(), 0, bad_url)
+            self.assertEqual(map_tile_origin(bad_url), "", bad_url)
 
         # Reject overlay marked as default
         bad_overlay = self.client.post(
