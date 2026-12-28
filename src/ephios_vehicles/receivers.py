@@ -213,13 +213,17 @@ def _get_vehicle_deviation_type():
     if models is None:
         return None
     _, DeviationType = models
-    try:
-        pk = global_preferences_registry.manager().get(
-            "internal__depot_vehicle_deviation_type", no_cache=True
-        )
-    except (KeyError, NotFoundInRegistry):
-        return None
-    return DeviationType.objects.filter(pk=pk).first() if pk and str(pk).isdigit() else None
+    preferences = global_preferences_registry.manager()
+    for pref_key in ("internal__vehicles_deviation_type", "internal__depot_vehicle_deviation_type"):
+        try:
+            pk = preferences.get(pref_key, no_cache=True)
+        except (KeyError, NotFoundInRegistry):
+            continue
+        if pk and str(pk).isdigit():
+            found = DeviationType.objects.filter(pk=pk).first()
+            if found is not None:
+                return found
+    return None
 
 
 def report_vehicle(vehicle, since, title, text, **values):

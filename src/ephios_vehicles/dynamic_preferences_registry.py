@@ -189,6 +189,7 @@ for _name in (
     "vehicles_shift_booking_type",
     "vehicles_inspection_booking_type",
     "vehicles_sar_drive_type",
+    "vehicles_deviation_type",
     "vehicles_crew_fartoysjef_qualification",
     "vehicles_crew_nestkommanderende_qualification",
     "vehicles_crew_matros_qualification",

@@ -122,3 +122,40 @@ class PlannerTests(BoatModeTestCase):
         self.assertEqual(planner.context["default_lon"], 5.32)
         self.assertEqual(planner.context["tiles_url"], custom_tiles)
         self.assertIn("https://tiles.example.test", planner["Content-Security-Policy"])
+
+    def test_vehicle_settings_saves_booking_drive_and_crew_bindings(self):
+        from dynamic_preferences.registries import global_preferences_registry
+        from ephios.core.models import Qualification, QualificationCategory
+        from ephios_vehicles.models import BookingType, DriveType
+
+        self.user.is_staff = True
+        self.user.save()
+        url = reverse("vehicles:settings")
+        booking_type = BookingType.objects.create(name="Shift res")
+        inspection_type = BookingType.objects.create(name="EU-kontroll")
+        sar_type = DriveType.objects.create(name="SAR Alert")
+        qual_cat = QualificationCategory.objects.create(title="Maritime")
+        captain_qual = Qualification.objects.create(title="Captain", category=qual_cat)
+        bind_response = self.client.post(
+            url,
+            {
+                "custom_services__inspection_api_key": "",
+                "custom_services__barentswatch_client_id": "",
+                "custom_services__barentswatch_client_secret": "",
+                "shift_booking_type": str(booking_type.pk),
+                "inspection_booking_type": str(inspection_type.pk),
+                "sar_drive_type": str(sar_type.pk),
+                "crew_fartoysjef_qualification": str(captain_qual.pk),
+                "crew_nestkommanderende_qualification": "",
+                "crew_matros_qualification": "",
+            },
+        )
+        self.assertRedirects(bind_response, url)
+        self.assertEqual(BookingType.objects.default_booking_type(), booking_type)
+        self.assertEqual(BookingType.objects.inspection_booking_type(), inspection_type)
+        self.assertEqual(DriveType.objects.sar_drive_type(), sar_type)
+        preferences = global_preferences_registry.manager()
+        self.assertEqual(
+            preferences.get("internal__vehicles_crew_fartoysjef_qualification", no_cache=True),
+            str(captain_qual.pk),
+        )

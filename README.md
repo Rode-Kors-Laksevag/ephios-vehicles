@@ -50,6 +50,7 @@ Staff users configure everything in the stock ephios Settings UI under **Managem
   - **Add vehicle** (`/vehicles/create/`): Adding new vehicles is accessed from Settings rather than the main vehicle list.
   - `custom_services__inspection_api_key`: Statens vegvesen EU-kontroll API key.
   - `custom_services__barentswatch_client_id` / `custom_services__barentswatch_client_secret`: BarentsWatch AIS API credentials.
+  - **Vehicle bindings**: Shift booking type, inspection booking type, SAR drive type (activates the homepage SAR shortcut), boat crew role qualifications, and (when `ephios-deviations` is enabled) default vehicle deviation category.
   - Driving types management (create, edit, delete driving types).
 - **Settings -> Booking types** (`/vehicles/booking-types/`)
 - **Settings -> Map** (`/map/settings/`):
@@ -60,10 +61,11 @@ Staff users configure everything in the stock ephios Settings UI under **Managem
 
 ### Internal dynamic preferences
 
-Optional internal bindings used by automatic bookings, SAR mode, and boat crew roles:
+Optional internal bindings configured via **Settings -> Vehicles** (`/vehicles/settings/`) for automatic bookings, SAR mode, boat crew roles, and optional vehicle deviations:
 - `internal__vehicles_shift_booking_type`
 - `internal__vehicles_inspection_booking_type`
 - `internal__vehicles_sar_drive_type`
+- `internal__vehicles_deviation_type`
 - `internal__vehicles_crew_fartoysjef_qualification`
 - `internal__vehicles_crew_nestkommanderende_qualification`
 - `internal__vehicles_crew_matros_qualification`
