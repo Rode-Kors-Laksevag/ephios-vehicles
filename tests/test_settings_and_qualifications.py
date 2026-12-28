@@ -44,7 +44,7 @@ class VehicleSettingsAndQualificationsTests(TestCase):
         assign_perm("vehicles.view_vehicle", self.other)
         assign_perm("vehicles.add_vehicle_log", self.other)
 
-    def test_vehicle_settings_has_no_global_wall_and_shows_empty_integrations(self):
+    def test_vehicle_settings_has_no_global_wall_or_external_services(self):
         url = reverse("vehicles:settings")
         self.client.force_login(self.driver)
         self.assertEqual(self.client.get(url).status_code, 403)
@@ -53,8 +53,8 @@ class VehicleSettingsAndQualificationsTests(TestCase):
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, reverse("vehicles:drivetype_create"))
-        self.assertContains(page, reverse("vehicles:integration_create"))
-        self.assertContains(page, "No external integrations configured")
+        self.assertNotContains(page, reverse("vehicles:integration_create"))
+        self.assertNotContains(page, "External integrations")
         for removed in (
             "custom_services__inspection_api_key",
             "custom_services__barentswatch_client_id",
@@ -67,6 +67,22 @@ class VehicleSettingsAndQualificationsTests(TestCase):
             "vehicle_deviation_type",
         ):
             self.assertNotContains(page, removed)
+
+        services_url = reverse("vehicles:integration_list")
+        self.assertContains(page, services_url)
+        self.client.force_login(self.driver)
+        self.assertEqual(self.client.get(services_url).status_code, 403)
+
+        self.client.force_login(self.staff)
+        services_page = self.client.get(services_url)
+        self.assertEqual(services_page.status_code, 200)
+        self.assertContains(services_page, reverse("vehicles:integration_create"))
+        self.assertContains(services_page, "No external services configured")
+
+        create_page = self.client.get(reverse("vehicles:integration_create"))
+        self.assertEqual(create_page.status_code, 200)
+        self.assertContains(create_page, "vehicles/integration_form.js")
+        self.assertNotContains(create_page, 'name="is_active"')
 
     def test_unconfigured_boat_is_startable_and_configured_vehicle_enforces_qualifications(self):
         cat = QualificationCategory.objects.create(title="Vehicles")
@@ -199,7 +215,7 @@ class VehicleSettingsAndQualificationsTests(TestCase):
     def test_vehicle_integration_crud_and_api_lookup(self):
         self.client.force_login(self.staff)
         create_url = reverse("vehicles:integration_create")
-        settings_url = reverse("vehicles:settings")
+        list_url = reverse("vehicles:integration_list")
 
         # Validation rejects missing required credential for chosen service
         bad = self.client.post(
@@ -208,13 +224,12 @@ class VehicleSettingsAndQualificationsTests(TestCase):
                 "name": "SVV",
                 "service": VehicleIntegration.Service.STATENS_VEGVESEN,
                 "api_key": "",
-                "is_active": True,
             },
         )
         self.assertEqual(bad.status_code, 200)
         self.assertEqual(VehicleIntegration.objects.count(), 0)
 
-        # Create Statens vegvesen integration and verify update_inspection uses it
+        # Create Statens vegvesen service and verify update_inspection uses it
         self.assertRedirects(
             self.client.post(
                 create_url,
@@ -222,10 +237,9 @@ class VehicleSettingsAndQualificationsTests(TestCase):
                     "name": "Norway SVV",
                     "service": VehicleIntegration.Service.STATENS_VEGVESEN,
                     "api_key": "svv-secret-key",
-                    "is_active": True,
                 },
             ),
-            settings_url,
+            list_url,
         )
         integration = VehicleIntegration.objects.get(name="Norway SVV")
         car = Vehicle.objects.create(name="Patrol", registration="AB12345")
@@ -239,24 +253,27 @@ class VehicleSettingsAndQualificationsTests(TestCase):
         self.assertEqual(lookup.call_args.kwargs["headers"]["SVV-Authorization"], "Apikey svv-secret-key")
         self.assertIsNotNone(Booking.inspection_for(car.pk))
 
-        # Edit and delete integration
+        # Edit and delete service (switching service clears unrelated credentials)
         self.assertRedirects(
             self.client.post(
                 reverse("vehicles:integration_edit", args=[integration.pk]),
                 {
-                    "name": "Norway SVV Updated",
-                    "service": VehicleIntegration.Service.STATENS_VEGVESEN,
-                    "api_key": "svv-secret-key-2",
-                    "is_active": True,
+                    "name": "Norway AIS",
+                    "service": VehicleIntegration.Service.BARENTSWATCH_AIS,
+                    "api_key": "svv-secret-key",
+                    "client_id": "bw-id",
+                    "client_secret": "bw-secret",
                 },
             ),
-            settings_url,
+            list_url,
         )
         integration.refresh_from_db()
-        self.assertEqual(integration.name, "Norway SVV Updated")
+        self.assertEqual(integration.name, "Norway AIS")
+        self.assertEqual(integration.api_key, "")
+        self.assertEqual(integration.client_id, "bw-id")
 
         self.assertRedirects(
             self.client.post(reverse("vehicles:integration_delete", args=[integration.pk])),
-            settings_url,
+            list_url,
         )
         self.assertFalse(VehicleIntegration.objects.filter(pk=integration.pk).exists())

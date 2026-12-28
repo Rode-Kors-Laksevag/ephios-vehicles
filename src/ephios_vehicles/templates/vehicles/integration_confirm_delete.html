@@ -2,19 +2,19 @@
 {% load i18n %}
 
 {% block settings_title %}
-    - {% translate "Delete integration" %}
+    - {% translate "Delete external service" %}
 {% endblock %}
 
 {% block settings_content %}
-    <h2>{% translate "Delete integration" %}</h2>
+    <h2>{% translate "Delete external service" %}</h2>
     <p>
         {% blocktranslate trimmed with integration=object %}
-            Are you sure you want to delete the integration "{{ integration }}"?
+            Are you sure you want to delete the external service "{{ integration }}"?
         {% endblocktranslate %}
     </p>
     <form method="post">
         {% csrf_token %}
-        <a class="btn btn-secondary" href="{% url 'vehicles:settings' %}">{% translate "Cancel" %}</a>
+        <a class="btn btn-secondary" href="{% url 'vehicles:integration_list' %}">{% translate "Cancel" %}</a>
         <button class="btn btn-danger float-end" type="submit">{% translate "Delete" %}</button>
     </form>
 {% endblock %}

@@ -8,7 +8,7 @@ Standalone **Vehicle Management** plugin for stock [ephios](https://ephios.de/) 
 - **Bookings & calendar**: List, month calendar, and day column views; recurring bookings using stock `django-recurrence` (`RecurrenceField` and built-in `RecurrenceWidget`); configurable booking types with custom colors (via stock `ephios.extra.colors`), default descriptions, role flags (shift reservations / periodic inspections), group visibility, and responsible users/groups; approval requests via ephios Consequences for users without direct booking permissions.
 - **Shift integration**: Reserve vehicles directly on shifts (`shift_forms`), show reserved vehicles on shift pages (`HTML_SHIFT_INFO`), and preserve vehicle reservations when copying shifts (`shift_copy`).
 - **Driving log & QR trip registration**: Start/take over/end drives for fleet vehicles or private cars, full searchable/filterable driving log per car, and signed public QR links (generated with pure-Python `segno`, no extra `INSTALLED_APPS` required).
-- **Optional external integrations**: Add Statens vegvesen (EU-kontroll periodic inspection lookup) or BarentsWatch AIS credentials via **Settings -> Vehicles -> External integrations** (empty by default).
+- **Optional external services**: Add Statens vegvesen (EU-kontroll periodic inspection lookup) or BarentsWatch AIS credentials via **Settings -> External services** (`/vehicles/services/`, empty by default).
 - **GPS & AIS telemetry**:
   - Teltonika Codec 8 Extended TCP receiver (`python -m ephios receive_telemetry` on port 5027) for 15-digit IMEI GPS trackers.
   - Optional BarentsWatch AIS integration for 9-digit MMSI vessels.
@@ -47,7 +47,7 @@ All settings start strictly unconfigured until an administrator adds them under 
 - **Settings -> Vehicles** (`/vehicles/settings/`):
   - **Add vehicle** (`/vehicles/create/`): Per-vehicle technical fields and optional driving / boat-crew qualifications live directly on the vehicle form.
   - **Driving types**: Create, edit, and delete driving types (mark one as **SAR / call-out driving type** if desired).
-  - **External integrations**: Optional OIDC-style table to add Statens vegvesen (EU-kontroll) or BarentsWatch AIS credentials.
+- **Settings -> External services** (`/vehicles/services/`): Optional OIDC-style table to add Statens vegvesen (EU-kontroll) or BarentsWatch AIS credentials.
 - **Settings -> Booking types** (`/vehicles/booking-types/`): Configure booking types and optionally mark defaults for shift reservations or periodic inspections.
 - **Settings -> Map** (`/map/settings/`):
   - **Map providers**: Add any number of slippy-map tile URL templates (base layers or overlays) with optional attribution and default selection for `/map/` and boat/drift maps. Zoom limits, `{s}` subdomains, and automatic initial map framing are handled with built-in defaults.

@@ -39,6 +39,7 @@ from ephios_vehicles.views.settings import (
     VehicleDeviationCategoryView,
     VehicleIntegrationCreateView,
     VehicleIntegrationDeleteView,
+    VehicleIntegrationListView,
     VehicleIntegrationUpdateView,
     VehicleSettingsView,
 )
@@ -111,17 +112,22 @@ urlpatterns = [
         name="set_deviation_category",
     ),
     path(
-        "vehicles/settings/integrations/create/",
+        "vehicles/services/",
+        VehicleIntegrationListView.as_view(),
+        name="integration_list",
+    ),
+    path(
+        "vehicles/services/create/",
         VehicleIntegrationCreateView.as_view(),
         name="integration_create",
     ),
     path(
-        "vehicles/settings/integrations/<int:pk>/",
+        "vehicles/services/<int:pk>/",
         VehicleIntegrationUpdateView.as_view(),
         name="integration_edit",
     ),
     path(
-        "vehicles/settings/integrations/<int:pk>/delete/",
+        "vehicles/services/<int:pk>/delete/",
         VehicleIntegrationDeleteView.as_view(),
         name="integration_delete",
     ),

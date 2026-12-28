@@ -17,7 +17,7 @@ from ephios_vehicles.receivers import _get_deviation_models, _get_vehicle_deviat
 class VehicleIntegrationForm(forms.ModelForm):
     class Meta:
         model = VehicleIntegration
-        fields = ["name", "service", "api_key", "client_id", "client_secret", "is_active"]
+        fields = ["name", "service", "api_key", "client_id", "client_secret"]
         widgets = {
             "api_key": forms.PasswordInput(render_value=True),
             "client_secret": forms.PasswordInput(render_value=True),
@@ -29,6 +29,13 @@ class VehicleSettingsView(StaffRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         kwargs.setdefault("drivetype_list", DriveType.objects.all())
+        return super().get_context_data(**kwargs)
+
+
+class VehicleIntegrationListView(StaffRequiredMixin, TemplateView):
+    template_name = "vehicles/integration_list.html"
+
+    def get_context_data(self, **kwargs):
         kwargs.setdefault("integration_list", VehicleIntegration.objects.all())
         return super().get_context_data(**kwargs)
 
@@ -37,16 +44,16 @@ class VehicleIntegrationCreateView(StaffRequiredMixin, SuccessMessageMixin, Crea
     model = VehicleIntegration
     form_class = VehicleIntegrationForm
     template_name = "vehicles/integration_form.html"
-    success_url = reverse_lazy("vehicles:settings")
-    success_message = _("Integration saved successfully.")
+    success_url = reverse_lazy("vehicles:integration_list")
+    success_message = _("External service saved successfully.")
 
 
 class VehicleIntegrationUpdateView(StaffRequiredMixin, SuccessMessageMixin, UpdateView):
     model = VehicleIntegration
     form_class = VehicleIntegrationForm
     template_name = "vehicles/integration_form.html"
-    success_url = reverse_lazy("vehicles:settings")
-    success_message = _("Integration saved successfully.")
+    success_url = reverse_lazy("vehicles:integration_list")
+    success_message = _("External service saved successfully.")
 
 
 class VehicleIntegrationDeleteView(StaffRequiredMixin, DeleteView):
@@ -56,9 +63,11 @@ class VehicleIntegrationDeleteView(StaffRequiredMixin, DeleteView):
     def get_success_url(self):
         messages.info(
             self.request,
-            _("Integration {integration} successfully deleted.").format(integration=self.object),
+            _("External service {integration} successfully deleted.").format(
+                integration=self.object
+            ),
         )
-        return reverse("vehicles:settings")
+        return reverse("vehicles:integration_list")
 
 
 class VehicleDeviationCategoryForm(forms.Form):

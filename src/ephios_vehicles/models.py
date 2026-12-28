@@ -60,9 +60,7 @@ STREAM_URL = "https://live.ais.barentswatch.no/live/v1/sse/combined"
 
 def get_inspection_api_key():
     key = (
-        VehicleIntegration.objects.filter(
-            service=VehicleIntegration.Service.STATENS_VEGVESEN, is_active=True
-        )
+        VehicleIntegration.objects.filter(service=VehicleIntegration.Service.STATENS_VEGVESEN)
         .exclude(api_key="")
         .values_list("api_key", flat=True)
         .first()
@@ -76,9 +74,7 @@ def get_inspection_api_key():
 
 def get_barentswatch_credentials():
     integration = (
-        VehicleIntegration.objects.filter(
-            service=VehicleIntegration.Service.BARENTSWATCH_AIS, is_active=True
-        )
+        VehicleIntegration.objects.filter(service=VehicleIntegration.Service.BARENTSWATCH_AIS)
         .exclude(client_id="")
         .first()
     )
@@ -1856,12 +1852,11 @@ class VehicleIntegration(models.Model):
         verbose_name=_("Client secret"),
         help_text=_("Required for BarentsWatch AIS."),
     )
-    is_active = models.BooleanField(default=True, verbose_name=_("Enabled"))
 
     class Meta:
         ordering = ["name"]
-        verbose_name = _("External integration")
-        verbose_name_plural = _("External integrations")
+        verbose_name = _("External service")
+        verbose_name_plural = _("External services")
 
     def __str__(self):
         return self.name
@@ -1880,6 +1875,14 @@ class VehicleIntegration(models.Model):
                 errors["client_secret"] = _("A client secret is required for BarentsWatch AIS.")
             if errors:
                 raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.service == self.Service.STATENS_VEGVESEN:
+            self.client_id = ""
+            self.client_secret = ""
+        elif self.service == self.Service.BARENTSWATCH_AIS:
+            self.api_key = ""
+        super().save(*args, **kwargs)
 
 
 register_model_for_logging(MapProvider, ModelFieldsLogConfig())
