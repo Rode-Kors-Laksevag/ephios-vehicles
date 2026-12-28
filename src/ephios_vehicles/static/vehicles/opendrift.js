@@ -1,4 +1,11 @@
-import {initMapLayers, readMapConfig} from "./map_layers.js";
+import {
+    DEFAULT_MAX_ZOOM,
+    FALLBACK_CENTER,
+    FALLBACK_ZOOM,
+    initMapLayers,
+    readMapConfig,
+    validCenter,
+} from "./map_layers.js?v=2";
 
 const form = document.getElementById("opendrift-form");
 const status = document.getElementById("opendrift-status");
@@ -51,12 +58,14 @@ const field = (name) => form.elements[name];
 const lkp = document.getElementById("op-lkp");
 const mapEl = document.getElementById("opendrift-map");
 const mapConfig = readMapConfig("boat-map-config");
+const DEFAULT_ZOOM = 11;
 const hasFieldPos = Boolean(field("lat").value && field("lon").value);
-const hasDefaultCenter = Number.isFinite(mapConfig.default_lat) && Number.isFinite(mapConfig.default_lng);
-const initLat = hasFieldPos ? +field("lat").value : (hasDefaultCenter ? mapConfig.default_lat : 0);
-const initLon = hasFieldPos ? +field("lon").value : (hasDefaultCenter ? mapConfig.default_lng : 0);
-const initZoom = Number.isFinite(mapConfig.default_zoom) ? mapConfig.default_zoom : (hasFieldPos || hasDefaultCenter ? 11 : 2);
-const map = L.map(mapEl, {maxZoom: 22}).setView([initLat, initLon], initZoom);
+const hasFallback = validCenter(mapConfig.fallback_center);
+const initCenter = hasFieldPos
+    ? [+field("lat").value, +field("lon").value]
+    : (hasFallback ? mapConfig.fallback_center : FALLBACK_CENTER);
+const initZoom = hasFieldPos || hasFallback ? DEFAULT_ZOOM : FALLBACK_ZOOM;
+const map = L.map(mapEl, {maxZoom: DEFAULT_MAX_ZOOM}).setView(initCenter, initZoom);
 initMapLayers(map, mapConfig, {position: "topright"});
 const dot = L.marker(map.getCenter());
 

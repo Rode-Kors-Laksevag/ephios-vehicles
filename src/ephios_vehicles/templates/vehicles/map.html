@@ -32,11 +32,11 @@
         </div>
         {{ map_config|json_script:"vehicle-map-config" }}
         <script src="{% static 'vehicles/leaflet/leaflet.js' %}" defer></script>
-        <script type="module" src="{% static 'vehicles/map.js' %}?v=2"></script>
+        <script type="module" src="{% static 'vehicles/map.js' %}?v=3"></script>
     {% else %}
         <div class="alert alert-info" role="alert">
             <p class="mb-0">
-                {% translate "No map provider is configured yet. An administrator must add at least one enabled base layer before the map can be displayed." %}
+                {% translate "No map provider is configured yet. An administrator must add at least one base layer before the map can be displayed." %}
             </p>
             {% if request.user.is_staff %}
                 <a class="btn btn-primary btn-sm mt-2" href="{% url "vehicles:map_settings" %}">

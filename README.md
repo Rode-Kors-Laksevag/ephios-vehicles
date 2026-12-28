@@ -50,9 +50,8 @@ All settings start strictly unconfigured until an administrator adds them under 
   - **External integrations**: Optional OIDC-style table to add Statens vegvesen (EU-kontroll) or BarentsWatch AIS credentials.
 - **Settings -> Booking types** (`/vehicles/booking-types/`): Configure booking types and optionally mark defaults for shift reservations or periodic inspections.
 - **Settings -> Map** (`/map/settings/`):
-  - **Map providers**: Add any number of slippy-map tile URL templates (base layers or overlays) with attribution, zoom bounds, subdomains, and default selection for `/map/` and boat/drift maps.
-  - **Geozones**: Optionally add one or more named home-base geozones (center, radius, monitoring toggle, map overlay toggle).
-  - **Default map view**: Optional initial center and zoom (leave empty to auto-fit vehicles/geozones).
+  - **Map providers**: Add any number of slippy-map tile URL templates (base layers or overlays) with optional attribution and default selection for `/map/` and boat/drift maps. Zoom limits, `{s}` subdomains, and automatic initial map framing are handled with built-in defaults.
+  - **Geozones**: Optionally add one or more named home-base geozones (name, center coordinates, radius). Configured geozones are monitored automatically and shown as a toggleable overlay on `/map/`.
 - **Automatic deviation category** (when `ephios-deviations` is installed and at least one category exists): Configured directly under **Settings -> Deviation types**.
 
 ### Teltonika telemetry daemon

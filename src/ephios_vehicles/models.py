@@ -1748,22 +1748,6 @@ class MapProvider(models.Model):
         default=LayerType.BASE,
         verbose_name=_("Layer type"),
     )
-    subdomains = models.CharField(
-        max_length=32,
-        blank=True,
-        verbose_name=_("Subdomains"),
-        help_text=_("Optional subdomain characters if your URL contains {s} (for example abc)."),
-    )
-    min_zoom = models.PositiveSmallIntegerField(
-        default=0,
-        validators=[MaxValueValidator(22)],
-        verbose_name=_("Minimum zoom"),
-    )
-    max_zoom = models.PositiveSmallIntegerField(
-        default=18,
-        validators=[MaxValueValidator(22)],
-        verbose_name=_("Maximum zoom"),
-    )
     is_default_map = models.BooleanField(
         default=False,
         verbose_name=_("Default on vehicle map"),
@@ -1774,7 +1758,6 @@ class MapProvider(models.Model):
         verbose_name=_("Default on boat and drift maps"),
         help_text=_("Use this base layer by default in the boat mission planner and OpenDrift."),
     )
-    is_active = models.BooleanField(default=True, verbose_name=_("Enabled"))
 
     class Meta:
         ordering = ["name"]
@@ -1786,10 +1769,6 @@ class MapProvider(models.Model):
 
     def clean(self):
         super().clean()
-        if self.min_zoom > self.max_zoom:
-            raise ValidationError(
-                {"max_zoom": _("Maximum zoom must be greater than or equal to minimum zoom.")}
-            )
         if self.layer_type != self.LayerType.BASE and (self.is_default_map or self.is_default_boat):
             raise ValidationError(
                 _("Only base layers can be set as default map providers.")
@@ -1832,16 +1811,6 @@ class Geozone(models.Model):
         validators=[MinValueValidator(1)],
         verbose_name=_("Radius (meters)"),
         help_text=_("Half-width / radius in meters around the center coordinates."),
-    )
-    is_active = models.BooleanField(
-        default=True,
-        verbose_name=_("Enable monitoring"),
-        help_text=_("Include this zone when checking for unregistered driving and low fuel."),
-    )
-    show_on_map = models.BooleanField(
-        default=True,
-        verbose_name=_("Show on map"),
-        help_text=_("Offer this geozone as an overlay circle on the live vehicle map."),
     )
 
     class Meta:

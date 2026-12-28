@@ -1,30 +1,31 @@
-import {initMapLayers, readMapConfig} from "./map_layers.js";
+import {
+    DEFAULT_MAX_ZOOM,
+    FALLBACK_CENTER,
+    FALLBACK_ZOOM,
+    initMapLayers,
+    readMapConfig,
+} from "./map_layers.js?v=2";
 
 const element = document.getElementById("vehicle-map");
 const filter = document.getElementById("vehicle-map-filter");
 if (element && filter) {
     const config = readMapConfig("vehicle-map-config");
     const HOUR = 36e5;
+    const DEFAULT_ZOOM = 12;
     let data = {positions: {}, tracks: {}};
+    let fitted = false;
 
-    const hasDefaultCenter =
-        Number.isFinite(config.default_lat) && Number.isFinite(config.default_lng);
-    const defaultZoom = Number.isFinite(config.default_zoom) ? config.default_zoom : 12;
-    const initialCenter = hasDefaultCenter ? [config.default_lat, config.default_lng] : [0, 0];
-    const initialZoom = hasDefaultCenter ? defaultZoom : 2;
-    let fitted = hasDefaultCenter;
-
-    const map = L.map(element, {maxZoom: 22}).setView(initialCenter, initialZoom);
+    const map = L.map(element, {maxZoom: DEFAULT_MAX_ZOOM}).setView(FALLBACK_CENTER, FALLBACK_ZOOM);
     initMapLayers(map, config, {
         position: "topleft",
         geozoneLabel: element.dataset.geozonesLabel || "Geozones",
     });
 
-    if (!fitted && (config.geozones ?? []).length) {
+    if ((config.geozones ?? []).length) {
         const bounds = L.latLngBounds(
             config.geozones.map((zone) => [zone.latitude, zone.longitude])
         );
-        map.fitBounds(bounds.pad(0.25), {maxZoom: defaultZoom});
+        map.fitBounds(bounds.pad(0.25), {maxZoom: DEFAULT_ZOOM});
     }
 
     const vehicles = [...filter.querySelectorAll("[name=track]")].map((box) => {
@@ -77,9 +78,9 @@ if (element && filter) {
         if (!fitted && activePoints.length) {
             fitted = true;
             if (activePoints.length === 1) {
-                map.setView(activePoints[0], defaultZoom);
+                map.setView(activePoints[0], DEFAULT_ZOOM);
             } else {
-                map.fitBounds(L.latLngBounds(activePoints).pad(0.2), {maxZoom: defaultZoom});
+                map.fitBounds(L.latLngBounds(activePoints).pad(0.2), {maxZoom: DEFAULT_ZOOM});
             }
         }
     }

@@ -5,7 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from ephios.core.models import QualificationGrant
-from ephios_vehicles.models import CrewRole, MapProvider
+from ephios_vehicles.models import CrewRole, Geozone, MapProvider
 from tests.test_boat_mode import PERMISSIONS, BoatModeTestCase
 from tests.test_map import extract_json_script
 from tests.test_positions import ais_feed
@@ -101,31 +101,19 @@ class PlannerTests(BoatModeTestCase):
             attribution="© Sea",
             layer_type=MapProvider.LayerType.BASE,
             is_default_boat=True,
-            is_active=True,
         )
         MapProvider.objects.create(
             name="Land",
             tile_url="https://land.example.test/{z}/{x}/{y}.png",
             layer_type=MapProvider.LayerType.BASE,
             is_default_map=True,
-            is_active=True,
         )
-        map_url = reverse("vehicles:map_settings")
-        map_response = self.client.post(
-            map_url,
-            {
-                "map__default_latitude": "60.39",
-                "map__default_longitude": "5.32",
-                "map__default_zoom": "12",
-            },
-        )
-        self.assertRedirects(map_response, map_url)
+        Geozone.objects.create(name="Harbor", latitude=60.39, longitude=5.32, radius_meters=300)
         planner = self.client.get(self.url("boat_planner"))
         self.assertNotContains(planner, "No map provider is configured yet.")
-        self.assertContains(planner, "planner.js?v=8")
+        self.assertContains(planner, "planner.js?v=9")
         config = extract_json_script(planner, "boat-map-config")
-        self.assertEqual(config["default_lat"], 60.39)
-        self.assertEqual(config["default_lng"], 5.32)
+        self.assertEqual(config["fallback_center"], [60.39, 5.32])
         self.assertEqual(config["default_provider_id"], sea.pk)
         self.assertIn("https://sea.example.test", planner["Content-Security-Policy"])
         self.assertIn("https://land.example.test", planner["Content-Security-Policy"])

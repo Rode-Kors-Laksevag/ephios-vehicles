@@ -18,8 +18,6 @@ from ephios_vehicles.receivers import report_vehicles
 from ephios_vehicles.views.map import (
     geozone,
     map_config_for,
-    map_default_center,
-    map_default_zoom,
     map_tile_origin,
     map_tile_origins,
     moment,
@@ -112,8 +110,6 @@ class MapTests(TestCase):
         self.assertEqual(
             point(reading), [52.52, 13.405, round(reading.recorded_at.timestamp() * 1000)]
         )
-        self.assertEqual(map_default_center(), (None, None))
-        self.assertIsNone(map_default_zoom())
         self.assertIsNone(geozone())
         self.assertEqual(map_tile_origins(), [])
         self.assertEqual(
@@ -125,7 +121,7 @@ class MapTests(TestCase):
         self.assertIn("escapeHtml", layers_js)
         self.assertIn("textContent = zone.name", layers_js)
 
-    def test_map_settings_blank_by_default(self):
+    def test_map_settings_blank_and_uncluttered_by_default(self):
         settings_url = reverse("vehicles:map_settings")
         self.client.force_login(self.viewer)
         self.assertEqual(self.client.get(settings_url).status_code, 403)
@@ -143,6 +139,19 @@ class MapTests(TestCase):
         self.assertNotContains(page, "tile.openstreetmap.org")
         self.assertNotContains(page, "kartverket.no")
         self.assertNotContains(page, "51.1657")
+        self.assertNotContains(page, "Default map view")
+        self.assertNotContains(page, "default_latitude")
+        self.assertNotContains(page, "default_zoom")
+
+        provider_form_page = self.client.get(reverse("vehicles:mapprovider_create"))
+        self.assertEqual(provider_form_page.status_code, 200)
+        for omitted in ('name="subdomains"', 'name="min_zoom"', 'name="max_zoom"', 'name="is_active"'):
+            self.assertNotContains(provider_form_page, omitted)
+
+        geozone_form_page = self.client.get(reverse("vehicles:geozone_create"))
+        self.assertEqual(geozone_form_page.status_code, 200)
+        for omitted in ('name="is_active"', 'name="show_on_map"'):
+            self.assertNotContains(geozone_form_page, omitted)
 
     def test_mapprovider_crud_and_exclusive_defaults(self):
         self.client.force_login(self.staff)
@@ -166,9 +175,6 @@ class MapTests(TestCase):
                     "name": "Bad",
                     "tile_url": bad_url,
                     "layer_type": MapProvider.LayerType.BASE,
-                    "min_zoom": 0,
-                    "max_zoom": 18,
-                    "is_active": True,
                 },
             )
             self.assertEqual(bad.status_code, 200, bad_url)
@@ -182,10 +188,7 @@ class MapTests(TestCase):
                 "name": "Radar",
                 "tile_url": "https://radar.example.test/{z}/{x}/{y}.png",
                 "layer_type": MapProvider.LayerType.OVERLAY,
-                "min_zoom": 0,
-                "max_zoom": 18,
                 "is_default_map": True,
-                "is_active": True,
             },
         )
         self.assertEqual(bad_overlay.status_code, 200)
@@ -199,12 +202,8 @@ class MapTests(TestCase):
                 "tile_url": "https://topo.example.test/{z}/{x}/{y}.png",
                 "attribution": "Topo Inc",
                 "layer_type": MapProvider.LayerType.BASE,
-                "subdomains": "abc",
-                "min_zoom": 2,
-                "max_zoom": 18,
                 "is_default_map": True,
                 "is_default_boat": False,
-                "is_active": True,
             },
         )
         self.assertRedirects(resp1, settings_url)
@@ -219,11 +218,8 @@ class MapTests(TestCase):
                 "tile_url": "https://sat.example.test/{z}/{x}/{y}.png",
                 "attribution": "Sat Co",
                 "layer_type": MapProvider.LayerType.BASE,
-                "min_zoom": 0,
-                "max_zoom": 19,
                 "is_default_map": True,
                 "is_default_boat": True,
-                "is_active": True,
             },
         )
         self.assertRedirects(resp2, settings_url)
@@ -242,12 +238,8 @@ class MapTests(TestCase):
                 "tile_url": "https://topo.example.test/{z}/{x}/{y}.png",
                 "attribution": "Topo Inc",
                 "layer_type": MapProvider.LayerType.BASE,
-                "subdomains": "abc",
-                "min_zoom": 2,
-                "max_zoom": 18,
                 "is_default_map": False,
                 "is_default_boat": False,
-                "is_active": True,
             },
         )
         self.assertRedirects(edit_resp, settings_url)
@@ -273,14 +265,12 @@ class MapTests(TestCase):
                 "latitude": "999",
                 "longitude": "5.3",
                 "radius_meters": "300",
-                "is_active": True,
-                "show_on_map": True,
             },
         )
         self.assertEqual(invalid.status_code, 200)
         self.assertEqual(Geozone.objects.count(), 0)
 
-        # Create two geozones (one active, one inactive)
+        # Create two geozones -> both active immediately
         self.assertRedirects(
             self.client.post(
                 create_url,
@@ -289,8 +279,6 @@ class MapTests(TestCase):
                     "latitude": "60.387",
                     "longitude": "5.298",
                     "radius_meters": "500",
-                    "is_active": True,
-                    "show_on_map": True,
                 },
             ),
             settings_url,
@@ -303,8 +291,6 @@ class MapTests(TestCase):
                     "latitude": "60.500",
                     "longitude": "5.400",
                     "radius_meters": "400",
-                    "is_active": False,
-                    "show_on_map": True,
                 },
             ),
             settings_url,
@@ -320,9 +306,10 @@ class MapTests(TestCase):
         zone_q = geozone()
         self.assertIsNotNone(zone_q)
         matched = set(VehicleTracker.objects.filter(zone_q).values_list("pk", flat=True))
-        self.assertEqual(matched, {at_main.pk})
+        self.assertEqual(matched, {at_main.pk, at_boathouse.pk})
+        self.assertNotIn(away.pk, matched)
 
-        # Activate second geozone via edit -> both stations match
+        # Edit second geozone radius
         self.assertRedirects(
             self.client.post(
                 reverse("vehicles:geozone_edit", args=[boathouse.pk]),
@@ -330,16 +317,13 @@ class MapTests(TestCase):
                     "name": "North Boathouse",
                     "latitude": "60.500",
                     "longitude": "5.400",
-                    "radius_meters": "400",
-                    "is_active": True,
-                    "show_on_map": True,
+                    "radius_meters": "600",
                 },
             ),
             settings_url,
         )
-        matched = set(VehicleTracker.objects.filter(geozone()).values_list("pk", flat=True))
-        self.assertEqual(matched, {at_main.pk, at_boathouse.pk})
-        self.assertNotIn(away.pk, matched)
+        boathouse.refresh_from_db()
+        self.assertEqual(boathouse.radius_meters, 600)
 
         # Delete both -> geozone() returns None
         self.assertRedirects(
@@ -350,54 +334,12 @@ class MapTests(TestCase):
         )
         self.assertIsNone(geozone())
 
-    def test_default_map_view_optional_and_validated(self):
-        self.client.force_login(self.staff)
-        settings_url = reverse("vehicles:map_settings")
-
-        resp = self.client.post(
-            settings_url,
-            {
-                "map__default_latitude": "59.9139",
-                "map__default_longitude": "10.7522",
-                "map__default_zoom": "10",
-            },
-        )
-        self.assertRedirects(resp, settings_url)
-        self.assertEqual(map_default_center(), (59.9139, 10.7522))
-        self.assertEqual(map_default_zoom(), 10)
-
-        # Invalid values rejected and previous values kept
-        invalid = self.client.post(
-            settings_url,
-            {
-                "map__default_latitude": "999",
-                "map__default_longitude": "10.0",
-                "map__default_zoom": "99",
-            },
-        )
-        self.assertEqual(invalid.status_code, 200)
-        self.assertEqual(map_default_zoom(), 10)
-
-        # Clearing back to blank works
-        cleared = self.client.post(
-            settings_url,
-            {
-                "map__default_latitude": "",
-                "map__default_longitude": "",
-                "map__default_zoom": "",
-            },
-        )
-        self.assertRedirects(cleared, settings_url)
-        self.assertEqual(map_default_center(), (None, None))
-        self.assertIsNone(map_default_zoom())
-
     def test_map_unconfigured_shows_setup_notice(self):
-        # Even with an overlay-only provider, there are 0 active base layers -> unconfigured
+        # Even with an overlay-only provider, there are 0 base layers -> unconfigured
         MapProvider.objects.create(
             name="Overlay Only",
             tile_url="https://overlay.example.test/{z}/{x}/{y}.png",
             layer_type=MapProvider.LayerType.OVERLAY,
-            is_active=True,
         )
 
         self.client.force_login(self.booker)
@@ -420,31 +362,20 @@ class MapTests(TestCase):
             tile_url="https://{s}.topo.example.test/{z}/{x}/{y}.png",
             attribution="© Topo",
             layer_type=MapProvider.LayerType.BASE,
-            subdomains="abc",
-            min_zoom=3,
-            max_zoom=18,
             is_default_map=True,
-            is_active=True,
         )
         base2 = MapProvider.objects.create(
             name="Photo",
             tile_url="https://photo.example.test/{z}/{x}/{y}.png",
             attribution="© Photo",
             layer_type=MapProvider.LayerType.BASE,
-            is_active=True,
         )
         MapProvider.objects.create(
             name="Weather",
             tile_url="https://weather.example.test/{z}/{x}/{y}.png",
             layer_type=MapProvider.LayerType.OVERLAY,
-            is_active=True,
         )
-        Geozone.objects.create(
-            name="Base", latitude=60.387, longitude=5.298, radius_meters=500, show_on_map=True
-        )
-        Geozone.objects.create(
-            name="Hidden", latitude=60.4, longitude=5.3, radius_meters=200, show_on_map=False
-        )
+        Geozone.objects.create(name="Base", latitude=60.387, longitude=5.298, radius_meters=500)
 
         self.client.force_login(self.booker)
         with translation.override("de"):
@@ -463,10 +394,10 @@ class MapTests(TestCase):
         self.assertEqual([p["name"] for p in config["overlays"]], ["Weather"])
         self.assertEqual(len(config["geozones"]), 1)
         self.assertEqual(config["geozones"][0]["name"], "Base")
+        self.assertEqual(config["fallback_center"], [60.387, 5.298])
 
-        # Deactivating default base provider falls back to remaining active base provider
-        base1.is_active = False
-        base1.save(update_fields=["is_active"])
+        # Deleting default base provider falls back to remaining base provider
+        base1.delete()
         fallback_config = map_config_for("map")
         self.assertEqual(fallback_config["default_provider_id"], base2.pk)
         self.assertEqual([p["id"] for p in fallback_config["base_layers"]], [base2.pk])
@@ -523,7 +454,6 @@ class MapTests(TestCase):
             name="Base",
             tile_url="https://tiles.example.test/{z}/{x}/{y}.png",
             layer_type=MapProvider.LayerType.BASE,
-            is_active=True,
         )
         self.assertEqual(self.client.get(reverse("vehicles:map")).status_code, 302)
 
@@ -546,7 +476,6 @@ class MapTests(TestCase):
             name="Base",
             tile_url="https://tiles.example.test/{z}/{x}/{y}.png",
             layer_type=MapProvider.LayerType.BASE,
-            is_active=True,
         )
         self.car.name = "<b>Unit 51</b>"
         self.car.save(update_fields=["name"])

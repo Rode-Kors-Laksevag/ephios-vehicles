@@ -1,3 +1,10 @@
+export const DEFAULT_MAX_ZOOM = 20;
+export const FALLBACK_CENTER = [0, 0];
+export const FALLBACK_ZOOM = 2;
+
+const DEFAULT_MIN_ZOOM = 0;
+const DEFAULT_MAX_NATIVE_ZOOM = 18;
+
 function escapeHtml(text) {
     return String(text ?? "").replace(/[&<>"']/g, (ch) => ({
         "&": "&amp;",
@@ -9,43 +16,40 @@ function escapeHtml(text) {
 }
 
 export function readMapConfig(scriptId) {
+    const empty = {
+        base_layers: [],
+        overlays: [],
+        default_provider_id: null,
+        fallback_center: null,
+        geozones: [],
+    };
     const node = document.getElementById(scriptId);
     if (!node) {
-        return {
-            base_layers: [],
-            overlays: [],
-            default_provider_id: null,
-            default_lat: null,
-            default_lng: null,
-            default_zoom: null,
-            geozones: [],
-        };
+        return empty;
     }
     try {
         return JSON.parse(node.textContent);
     } catch {
-        return {
-            base_layers: [],
-            overlays: [],
-            default_provider_id: null,
-            default_lat: null,
-            default_lng: null,
-            default_zoom: null,
-            geozones: [],
-        };
+        return empty;
     }
 }
 
+export function validCenter(pair) {
+    return (
+        Array.isArray(pair) &&
+        pair.length === 2 &&
+        Number.isFinite(pair[0]) &&
+        Number.isFinite(pair[1])
+    );
+}
+
 function buildTileLayer(provider) {
-    const options = {
+    return L.tileLayer(provider.tile_url, {
         attribution: escapeHtml(provider.attribution || ""),
-        minZoom: Number.isFinite(provider.min_zoom) ? provider.min_zoom : 0,
-        maxZoom: Number.isFinite(provider.max_zoom) ? provider.max_zoom : 18,
-    };
-    if (provider.subdomains) {
-        options.subdomains = provider.subdomains;
-    }
-    return L.tileLayer(provider.tile_url, options);
+        minZoom: DEFAULT_MIN_ZOOM,
+        maxNativeZoom: DEFAULT_MAX_NATIVE_ZOOM,
+        maxZoom: DEFAULT_MAX_ZOOM,
+    });
 }
 
 export function initMapLayers(map, config, {position = "topleft", geozoneLabel = "Geozones"} = {}) {
