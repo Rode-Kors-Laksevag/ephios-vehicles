@@ -36,6 +36,7 @@ from ephios_vehicles.views.opendrift import OpenDriftResultView, OpenDriftView
 from ephios_vehicles.views.planner import PlannerView, ShipsView
 from ephios_vehicles.views.radio import RadioLogView
 from ephios_vehicles.views.settings import (
+    VehicleDeviationCategoryView,
     VehicleIntegrationCreateView,
     VehicleIntegrationDeleteView,
     VehicleIntegrationUpdateView,
@@ -104,6 +105,11 @@ urlpatterns = [
         name="geozone_delete",
     ),
     path("vehicles/settings/", VehicleSettingsView.as_view(), name="settings"),
+    path(
+        "vehicles/settings/deviation-category/",
+        VehicleDeviationCategoryView.as_view(),
+        name="set_deviation_category",
+    ),
     path(
         "vehicles/settings/integrations/create/",
         VehicleIntegrationCreateView.as_view(),

@@ -130,6 +130,7 @@ NON_VEHICLES_NAV_PAGES = frozenset({
     "integration_create",
     "integration_edit",
     "integration_delete",
+    "set_deviation_category",
     "vehicle_create",
 })
 
@@ -391,4 +392,27 @@ def homepage_sar_shortcut(sender, request, **kwargs):
         reverse("vehicles:vehicle_list"),
         icon,
         sar.name,
+    )
+
+
+@receiver(
+    insert_html,
+    sender="deviation_settings",
+    dispatch_uid="ephios_vehicles.receivers.deviation_settings",
+)
+def deviation_settings(sender, request, **kwargs):
+    if not request.user.has_perm("deviations.change_deviationtype"):
+        return ""
+    models = _get_deviation_models()
+    if models is None:
+        return ""
+    _deviation_model, DeviationType = models
+    if not DeviationType.objects.exists():
+        return ""
+    from ephios_vehicles.views.settings import VehicleDeviationCategoryForm
+
+    return render_to_string(
+        "vehicles/fragments/deviation_category_setting.html",
+        {"form": VehicleDeviationCategoryForm()},
+        request=request,
     )

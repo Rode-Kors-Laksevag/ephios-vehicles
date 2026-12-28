@@ -1,0 +1,13 @@
+{% load crispy_forms_filters %}
+{% load i18n %}
+
+<div class="card mt-4">
+    <div class="card-header">{% translate "Vehicle automatic deviations" %}</div>
+    <div class="card-body">
+        <form method="post" action="{% url 'vehicles:set_deviation_category' %}">
+            {% csrf_token %}
+            {{ form|crispy }}
+            <button class="btn btn-primary btn-sm" type="submit">{% translate "Save" %}</button>
+        </form>
+    </div>
+</div>
